@@ -103,7 +103,7 @@ For each task, in order, one at a time:
    ```
    Run every command in the foreground; never end your turn while one is running.
    If `git branch --show-current` is not <link branch>, stop and report; never switch branches.
-   Before every commit run the lint gates below on the files the task touched, through `<evidence runner> <file>` so each command and its `EXIT=` land in the task's evidence file. A non-zero exit is fixed before the commit, never committed.
+   Before every commit run the lint gates below on the files the task touched, and fix a non-zero exit before the commit, never commit one. After the commit, run them again through `<evidence runner> <file>`: that run, on the committed tree, is the evidence; a run made before the commit is not.
    <profile § Reply contract, verbatim>
    A red that proves a gate: commit the implementation first, so the diff shows only the plant; then cp the files, mutate, `<evidence runner> <file> git status --porcelain` and `<evidence runner> <file> git diff -- <files>` first, then the run, then restore from the copy, cmp, and `git diff --exit-code --stat -- <files>`.
    Your commits carry code and tests only. Evidence files are never in them: they stay in the working tree under the task's evidence directory, and the controller lands them after the audit as the task's one record commit.
@@ -118,6 +118,11 @@ For each task, in order, one at a time:
    red on them — the task review and the audit both passed it. Through the evidence runner
    the command and its exit are in the file, and the controller reads them rather than the
    claim.
+
+   The after-the-commit half exists because a run made before the commit is keyed to a
+   tree the commit does not name yet: in one link the audits of four tasks came back
+   incomplete on exactly those lint runs, and the controller re-ran each on the committed
+   bytes before the task could close.
 
    The planted-red line exists because the rule lived only in the WAVE: one link shipped 23
    evidence files whose mutation was described in prose, and the auditor had to read each
@@ -138,7 +143,10 @@ For each task, in order, one at a time:
    The every-line line exists because the exit line was obeyed to the letter and missed: an
    implementer ran its plants without the tree header, then prepended the header by hand and
    typed an `EXIT=0` under it in six files. The per-task audit caught it; a header the runner
-   did not write proves nothing about the tree the run saw.
+   did not write proves nothing about the tree the run saw. `wave-harness`'s `evidence-run`
+   now writes that header itself — `HEAD`, `HEAD:<path>` per `[evidence] key_paths`, and
+   their porcelain — on every run, because a header the dispatch asked for was still
+   missing from the first audit of three tasks running.
 
    A full suite log is never committed: the evidence records its command, the summary lines
    profile § Suites names and the runner's `EXIT=`. One full log reached 85 MB.
@@ -207,8 +215,21 @@ For each task, in order, one at a time:
    The record is one commit, `docs(evidence): <link> T<n>`, made once the audit holds (or
    the review approves, for a task with no gate): every evidence file the task produced —
    the implementer's red, green, plants and lint, each fix round's, and the controller's
-   own runs at the task head (full suite, full lint, type-check). The link close lands the
-   same way, as one `docs(evidence): <link> close`.
+   own runs at the task head. The link close lands the same way, as one
+   `docs(evidence): <link> close`.
+
+   **Your runs at a task head are the per-task set profile § Suites names, not the full
+   suites.** Full suites run once per link, at its verification task or its close, one at
+   a time; per task the profile names which change (a model, a shared module, a generated
+   mirror) also earns one full suite. A profile with no per-task set: the task's own test
+   files, the gates its rows name, the lint gates and the type-check. The per-task audit
+   reads a task's Δ from the collection count of the files it touched; the suite totals are
+   proven by the link's one full run.
+
+   The per-task set exists because a controller once ran every full suite at each task
+   head: the first task and a half of a link took 53 minutes before the owner asked why.
+   With the set, the next tasks took about 16 minutes each instead of 26, and the one full
+   run at the end landed on the forecast.
 
 **Two implementers never run at once.** They conflict in a shared tree.
 
