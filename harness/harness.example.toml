@@ -50,3 +50,5 @@ runners = ["./manage.py test", "make check-api"]
 [evidence]
 # Commands evidence-run filters as test-runner output (tracebacks trimmed, noise dropped).
 runners = ["test-api", "test-web"]
+# Paths whose HEAD objects and porcelain open every evidence-run, root-relative.
+key_paths = ["api", "web", "compose.yml"]

@@ -88,7 +88,9 @@ grep -hE "<the summary lines profile § Suites names>|EXIT=" "$LOG"/base-*.log >
 **Adopting the previous close.** Every link's close records, through the evidence runner,
 before its runs and again after them: `git rev-parse HEAD`, `git rev-parse HEAD:<path>` for
 every tree-key path profile § Suites names, and an empty `git status --porcelain` over those
-paths. The next link adopts a suite's close count without running it when that suite's key
+paths. `wave-harness`'s `evidence-run` writes these lines itself on every run when
+`harness.toml` lists the tree-key paths as `[evidence] key_paths`; another runner runs the
+three commands through itself. The next link adopts a suite's close count without running it when that suite's key
 is unchanged and its paths are clean, and runs it otherwise.
 
 `$E` is the link's evidence directory. `baseline.txt`, and the close's `close-suites.txt` made

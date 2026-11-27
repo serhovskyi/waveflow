@@ -389,13 +389,14 @@ What the wave skills' reply contract runs gates through. `link-harness.sh` links
 
 | tool | does | exit |
 |---|---|---|
-| `evidence-run <file> <cmd…>` | appends to `<file>` the command line, its output and an `EXIT=<n>` printed by its own shell. The whole output goes to `<file>.raw.log` beside it; what lands in `<file>` is filtered — test-runner noise and long tracebacks trimmed, `git`/`diff`/`grep`/`cat`/`ls` output kept verbatim. If the filter itself fails, the raw output goes in whole with a line saying so. Without a command it is a usage error | the command's own |
+| `evidence-run <file> <cmd…>` | appends to `<file>` the command line, its output and an `EXIT=<n>` printed by its own shell. Inside a git work tree each run opens with the tree it saw: `[evidence-run] tree HEAD=<sha> HEAD:<path>=<sha>…` for every `[evidence] key_paths` entry, then one `[evidence-run] porcelain` line per changed path of the key, or `porcelain clean` (without `key_paths`, the whole tree's porcelain but the evidence file's own). The whole output goes to `<file>.raw.log` beside it; what lands in `<file>` is filtered — test-runner noise and long tracebacks trimmed, `git`/`diff`/`grep`/`cat`/`ls` output kept verbatim. If the filter itself fails, the raw output goes in whole with a line saying so. Without a command it is a usage error | the command's own |
 | `absence-check --rev R --base B --pattern ERE [--allow path:n]… -- paths` | proves "the pattern is gone at R": greps the revisions, never the working tree, and refuses a base where the pattern never hit — a check that was always green proves nothing | `0` gone at R · `1` hits remain · `2` invalid check · `3` no hit at base |
 | `suite-summary <log>` | the last run's summary lines and its `EXIT=` from an evidence log (an appended log holds several runs); refuses a log with no run in it | `0` found · non-zero otherwise |
 
 The `EXIT=` line is the point: a runner's output can be green and its exit red, or the
 reverse, and only the shell that ran it knows. `[evidence] runners` in `harness.toml` tells
-the filter which of your own commands to treat as test runners.
+the filter which of your own commands to treat as test runners; `[evidence] key_paths` names
+the paths whose objects key every run.
 
 <a id="harness-config"></a>
 

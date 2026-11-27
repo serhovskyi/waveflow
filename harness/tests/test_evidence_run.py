@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from harness_support import BIN, SUBPROCESS_HANG_BUDGET_SECONDS
+from harness_support import BIN, GIT_ENV_OVERRIDES, SUBPROCESS_HANG_BUDGET_SECONDS, git_init
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "evidence_run"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -478,3 +478,116 @@ def test_a_run_appended_after_an_exit_and_cut_off_is_not_read_as_the_earlier_gre
     assert result.returncode == os.EX_DATAERR
     assert "suite EXIT=" not in result.stdout
     assert "does not end in an EXIT= line" in result.stderr
+
+
+KEY_CONFIG = '[evidence]\nkey_paths = ["api", "compose.yml"]\n'
+
+
+def _git(repo: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+        cwd=repo,
+        env={**os.environ, **GIT_ENV_OVERRIDES},
+        capture_output=True,
+        text=True,
+        timeout=SUBPROCESS_HANG_BUDGET_SECONDS,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+@pytest.fixture
+def shop_repo(tmp_path, monkeypatch) -> Path:
+    repo = git_init(tmp_path / "shop")
+    (repo / "api").mkdir()
+    (repo / "api" / "orders.py").write_text("TOTAL = 1\n", encoding="utf-8")
+    (repo / "compose.yml").write_text("services: {}\n", encoding="utf-8")
+    (repo / "README.md").write_text("shop\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "init")
+    monkeypatch.chdir(repo)
+    return repo
+
+
+def _keyed(monkeypatch, tmp_path_factory, config: str) -> None:
+    path = tmp_path_factory.mktemp("keycfg") / "harness.toml"
+    path.write_text(config, encoding="utf-8")
+    monkeypatch.setenv("WAVE_HARNESS_CONFIG", str(path))
+
+
+def _run_in(repo: Path, *argv: str) -> list[str]:
+    evidence = repo / "evidence" / "t1-gate.txt"
+    evidence.parent.mkdir(exist_ok=True)
+    subprocess.run(
+        ["bash", str(EVIDENCE_RUN), str(evidence), *argv],
+        cwd=repo,
+        capture_output=True,
+        timeout=SUBPROCESS_HANG_BUDGET_SECONDS,
+        check=False,
+    )
+    return evidence.read_text(encoding="utf-8").splitlines()
+
+
+def test_a_run_in_a_work_tree_opens_with_head_and_each_key_path_object(
+    shop_repo, monkeypatch, tmp_path_factory
+):
+    _keyed(monkeypatch, tmp_path_factory, KEY_CONFIG)
+
+    lines = _run_in(shop_repo, "true")
+
+    head, api, compose = (
+        _git(shop_repo, "rev-parse", r) for r in ("HEAD", "HEAD:api", "HEAD:compose.yml")
+    )
+    assert lines[0] == f"[evidence-run] tree HEAD={head} HEAD:api={api} HEAD:compose.yml={compose}"
+    assert lines[1] == "[evidence-run] porcelain clean"
+    assert lines[2] == "true "
+    assert lines[-1] == "EXIT=0"
+
+
+def test_the_porcelain_names_a_dirty_key_path_and_nothing_outside_the_key(
+    shop_repo, monkeypatch, tmp_path_factory
+):
+    _keyed(monkeypatch, tmp_path_factory, KEY_CONFIG)
+    (shop_repo / "api" / "orders.py").write_text("TOTAL = 2\n", encoding="utf-8")
+    (shop_repo / "README.md").write_text("changed\n", encoding="utf-8")
+
+    lines = _run_in(shop_repo, "true")
+
+    porcelain = [line for line in lines if line.startswith("[evidence-run] porcelain")]
+    assert porcelain == ["[evidence-run] porcelain  M api/orders.py"]
+
+
+def test_without_key_paths_the_porcelain_is_the_whole_tree_but_the_evidence_itself(
+    shop_repo, monkeypatch, tmp_path_factory
+):
+    _keyed(monkeypatch, tmp_path_factory, "[evidence]\nrunners = []\n")
+    (shop_repo / "api" / "refunds.py").write_text("RATE = 0\n", encoding="utf-8")
+
+    lines = _run_in(shop_repo, "true")
+
+    assert lines[0] == f"[evidence-run] tree HEAD={_git(shop_repo, 'rev-parse', 'HEAD')}"
+    porcelain = [line for line in lines if line.startswith("[evidence-run] porcelain")]
+    assert porcelain == ["[evidence-run] porcelain ?? api/refunds.py"]
+
+
+def test_a_key_path_absent_at_head_reads_missing_not_a_stale_object(
+    shop_repo, monkeypatch, tmp_path_factory
+):
+    _keyed(monkeypatch, tmp_path_factory, '[evidence]\nkey_paths = ["web"]\n')
+
+    lines = _run_in(shop_repo, "true")
+
+    assert lines[0].endswith(" HEAD:web=missing")
+
+
+def test_a_second_run_into_the_same_file_keys_the_tree_it_saw_again(
+    shop_repo, monkeypatch, tmp_path_factory
+):
+    _keyed(monkeypatch, tmp_path_factory, KEY_CONFIG)
+    _run_in(shop_repo, "true")
+    (shop_repo / "compose.yml").write_text("services: {db: {}}\n", encoding="utf-8")
+
+    lines = _run_in(shop_repo, "true")
+
+    keys = [line for line in lines if line.startswith("[evidence-run] porcelain")]
+    assert keys == ["[evidence-run] porcelain clean", "[evidence-run] porcelain  M compose.yml"]

@@ -56,6 +56,7 @@ Three more that are not gate construction but rot the same evidence:
 
 ## How to read the numbers
 
+- **Read each run's tree key, not the file's.** `evidence-run` opens every run with `[evidence-run] tree HEAD=… HEAD:<path>=…` and its `porcelain` lines. A run keyed to another `HEAD` than the commit it claims, or with porcelain on the paths the gate reads, is evidence about that tree, not the commit. A run with no key line came from another runner: its tree is UNPROVEN unless the file records the same three commands itself.
 - **Deltas, never absolutes.** Probe numbers rot within hours, and the dev database moves under them. A number is evidence only against a base measured in the same minute; an absolute quoted alone is UNPROVEN.
 - **Three numbers or none:** `Tests`, `Test Files`, and `failed`. A failing file does not change the total, so `Tests N passed` reads green over a red gate.
 - **Exit codes are read, not inferred.** A pipeline ending in `| tail` reports the exit status of `tail`. A report whose evidence is a tailed log has not shown you that the command succeeded — say so.
