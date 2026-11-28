@@ -687,3 +687,17 @@ def test_a_second_run_into_the_same_file_keys_the_tree_it_saw_again(
 
     keys = [line for line in lines if line.startswith("[evidence-run] porcelain")]
     assert keys == ["[evidence-run] porcelain clean", "[evidence-run] porcelain  M compose.yml"]
+
+
+def test_a_key_path_over_the_whole_tree_leaves_the_evidence_file_out_of_its_own_porcelain(
+    shop_repo, monkeypatch, tmp_path_factory
+):
+    _keyed(monkeypatch, tmp_path_factory, '[evidence]\nkey_paths = ["api", "./"]\n')
+    _run_in(shop_repo, "true")
+    (shop_repo / "README.md").write_text("changed\n", encoding="utf-8")
+
+    lines = _run_in(shop_repo, "true")
+
+    assert lines[0].endswith(f" HEAD:./={_git(shop_repo, 'rev-parse', 'HEAD^{tree}')}")
+    porcelain = [line for line in lines if line.startswith("[evidence-run] porcelain")]
+    assert porcelain == ["[evidence-run] porcelain clean", "[evidence-run] porcelain  M README.md"]

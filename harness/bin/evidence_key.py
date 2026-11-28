@@ -63,10 +63,13 @@ class TreeKey:
         return [f"{PREFIX}porcelain {line}" for line in changed]
 
     def _pathspec(self) -> list[str]:
-        if self._key_paths:
-            return self._key_paths
+        return [*(self._key_paths or ["."]), *self._own_exclusions()]
+
+    def _own_exclusions(self) -> list[str]:
         own = os.path.relpath(self._evidence.resolve(), self._root)
-        return [".", f":(exclude){own}", f":(exclude){own}.raw.log"]
+        if own == ".." or own.startswith(f"..{os.sep}"):
+            return []
+        return [f":(exclude){own}", f":(exclude){own}.raw.log"]
 
 
 def key_paths(config: dict) -> list[str]:
