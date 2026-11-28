@@ -226,6 +226,10 @@ wave while running nothing:
   test client that re-raises server exceptions never shows the 500 a row expects. In one wave
   four rows were written the second way, each went red for a reason it was not about, and each
   cost an audit round.
+- **A gate's red text is copied from a measured red, never typed.** Run the red — at the base,
+  or under the row's mutation — and copy the line the runner printed. A line written from the
+  test's source drops what the runner adds: one row named an assertion without the runner's
+  `assert ` prefix and was rewritten at close.
 - **A file-count forecast counts the files the plan creates.** A gate that reports how many
   files it checked (a type checker's "N source files", a linter's file total) moves with every
   `Create:` inside its scope, support modules and test helpers included. One wave missed that

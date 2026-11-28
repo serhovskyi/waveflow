@@ -106,6 +106,7 @@ For each task, in order, one at a time:
    Before every commit run the lint gates below on the files the task touched, and fix a non-zero exit before the commit, never commit one. After the commit, run them again through `<evidence runner> <file>`: that run, on the committed tree, is the evidence; a run made before the commit is not.
    <profile § Reply contract, verbatim>
    A red that proves a gate: commit the implementation first, so the diff shows only the plant; then cp the files, mutate, `<evidence runner> <file> git status --porcelain` and `<evidence runner> <file> git diff -- <files>` first, then the run with `EVIDENCE_EXPECT='<the gate row's red text>'`, then restore from the copy, cmp, and `git diff --exit-code --stat -- <files>`.
+   Before the first edit, at the task base, run through `<evidence runner> <file>` the base side of every comparison the task reports: the test count of each test module the task changes. After every plant, the restore proof above is part of the same deliverable. Your report lists each of these files; a task without them is not done.
    Your commits carry code and tests only. Evidence files are never in them: they stay in the working tree under the task's evidence directory, and the controller lands them after the audit as the task's one record commit.
    Every `EXIT=` you report or record is printed by the shell that ran the command (the evidence runner, or `; echo "EXIT=$?"` on the runner itself, never after a pipe); never type one, and a run without one is run again.
    Every line of an evidence file is written by the evidence runner; never prepend, append or edit one.
@@ -135,6 +136,11 @@ For each task, in order, one at a time:
    relation, a constructor — each found only by the audit and each costing a round.
    `wave-harness`'s `evidence-run` prints `EXPECT=hit|miss` against the row's text; another
    runner leaves the cause to be read from the log.
+
+   The base-side line exists because implementers recorded only the after side of a Δ:
+   in one link two per-task audits came back incomplete for want of per-module base counts
+   and a mutation-restore proof, and the controller ran them after the fact, on a tree that
+   had already moved. A base count cannot be re-measured once the task's commit lands.
 
    The code-only line exists because evidence was landing one file per commit, from the
    implementer and the controller in turn: one link closed with 29 commits, 17 of them
