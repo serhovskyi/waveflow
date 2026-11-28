@@ -109,8 +109,8 @@ stops being evidence. Name the cause and ask.
 
 ## Gates this wave moves
 
-| gate | form | how it stays silent |
-|---|---|---|
+| gate | form | red text | how it stays silent |
+|---|---|---|---|
 
 Give this table to every reviewer as an attention list. One gate file can carry several
 independent pins, and a grep for the filename does not prove you found them all.
@@ -119,7 +119,9 @@ Rules for every link:
 1. Ratchet values are read from the failure, never guessed.
 2. Line numbers are re-found by content grep.
 3. Quotes inside gates are searched for by content, not by position.
-4. Red is read for its cause: the tree is shared, and the failure may not be yours.
+4. Red is read for its cause: the tree is shared, and the failure may not be yours. A planted
+   red runs with `EVIDENCE_EXPECT='<the row's red text>'`, and `EXPECT=miss` is a red for
+   another reason, whatever its exit.
 5. A red that proves a gate is saved raw — the minimal mutation diff, the full runner
    output, `EXIT=` — as a `.txt` under `docs/superpowers/plans/evidence/<wave>/` (`*.log`
    is gitignored), and named in the report. A red described only in prose is re-produced

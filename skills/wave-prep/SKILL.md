@@ -129,7 +129,7 @@ plan path and the extract, and require **at most 60 lines** back in this shape:
 ```
 TASKS: <n>
 MODEL PER TASK: T1 <tier> — <one line why>   (one row per task)
-GATES: <gate file or name> — <how it can stay silent>   (one row per gate the plan touches)
+GATES: <gate file or name> — <red text> — <how it can stay silent>   (one row per gate the plan touches)
 EXTERNAL FIXTURES: <task> — <format> — real artifact in hand: yes | no
 PREDICATES: <predicate>   (start conditions, as predicates, not descriptions)
 COLLISIONS: <task or plan> ↔ <task or plan> — <shared file or interface>
@@ -145,7 +145,7 @@ The subagent writes the roster to `.superpowers/sdd/<wave>/gates-<link>.md`, out
 60 lines: one row per file it judges to be a gate (a guard, a contract, a ratchet, a
 boundary or an `*_is_armed` file) — `moved` or `not moved`, with the declared plan file
 that moves it or the reason it cannot. A listed file it leaves out is named with a reason. Its GATES section then lists only the `moved` rows, in the WAVE table's
-own shape (`gate | form | how it stays silent`), and every one of them goes into the WAVE's
+own shape (`gate | form | red text | how it stays silent`), and every one of them goes into the WAVE's
 "Gates this wave moves" table. A gate missing from that table is a gate no implementer runs
 and no reviewer reads: a wire-agreement gate was left out of one wave's table and stayed red
 for two commits.
@@ -216,6 +216,16 @@ wave while running nothing:
   subject: the revision it migrates to, the route it drives, the symbol it imports. One wave named
   the test of migration 071 as the downgrade witness of 074; it never runs 074. A witness that
   cannot reach its subject is replaced, or the row says the gate has none.
+- **A gate's red is its own assertion failing, not the test failing to reach it.** Each row
+  names its red text: the line the run fails on. A red the test's own assertion produces counts,
+  before the task or under a mutation — a refusal that does not happen (`DID NOT RAISE`, a row
+  admitted), a wrong value, a constraint's name in the expected refusal. A red raised before the
+  assertion is reached does not: a migration revision not found, a relation or module that does
+  not exist yet, a constructor rejecting a field. It proves only that the test runs, and the row
+  names a mutation of the finished code instead. Read the red text against the client too: a
+  test client that re-raises server exceptions never shows the 500 a row expects. In one wave
+  four rows were written the second way, each went red for a reason it was not about, and each
+  cost an audit round.
 - **A file-count forecast counts the files the plan creates.** A gate that reports how many
   files it checked (a type checker's "N source files", a linter's file total) moves with every
   `Create:` inside its scope, support modules and test helpers included. One wave missed that

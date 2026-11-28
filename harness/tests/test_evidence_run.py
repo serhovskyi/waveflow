@@ -37,10 +37,15 @@ def _out_of_order(needles: list[str], haystack: list[str]) -> list[str]:
     return misplaced
 
 
-def _env_with(path_prefix: Path | None) -> dict[str, str] | None:
-    if path_prefix is None:
+def _env_with(path_prefix: Path | None, expect: str | None = None) -> dict[str, str] | None:
+    if path_prefix is None and expect is None:
         return None
-    return {**os.environ, "PATH": f"{path_prefix}:{os.environ['PATH']}"}
+    env = {k: v for k, v in os.environ.items() if k != "EVIDENCE_EXPECT"}
+    if path_prefix is not None:
+        env["PATH"] = f"{path_prefix}:{env['PATH']}"
+    if expect is not None:
+        env["EVIDENCE_EXPECT"] = expect
+    return env
 
 
 class Recording:
@@ -53,6 +58,7 @@ class Recording:
         exit_code: int = 0,
         path_prefix: Path | None = None,
         script: Path = EVIDENCE_RUN,
+        expect: str | None = None,
     ) -> None:
         self.fixture = (FIXTURES / fixture).read_bytes()
         self.stand_in = tmp_path / "bin" / program
@@ -65,7 +71,7 @@ class Recording:
             ["bash", str(script), str(self.evidence), str(self.stand_in), *args],
             capture_output=True,
             timeout=SUBPROCESS_HANG_BUDGET_SECONDS,
-            env=_env_with(path_prefix),
+            env=_env_with(path_prefix, expect),
             check=False,
         )
         self.lines = self.evidence.read_text(encoding="utf-8").splitlines()
@@ -262,6 +268,96 @@ def test_a_filter_that_fails_leaves_the_whole_output_and_the_runner_exit_code(tm
     after_command_line = run.evidence.read_bytes().split(b"\n", 1)[1]
     assert after_command_line == run.fixture + FILTER_FAILED + b"EXIT=1\n"
     assert run.result.returncode == 1
+
+
+def _expect_lines(run: Recording) -> list[str]:
+    return [line for line in run.lines if line.startswith("EXPECT=")]
+
+
+def test_a_red_for_the_expected_reason_names_its_first_matching_line_before_the_exit(tmp_path):
+    run = Recording(
+        tmp_path,
+        "pytest-migration-red.txt",
+        "docker",
+        *PYTEST_ARGV,
+        exit_code=1,
+        expect="CommandError: Can't locate revision",
+    )
+
+    assert run.lines[-2:] == [
+        "EXPECT=hit CommandError: Can't locate revision :: "
+        "E           alembic.util.exc.CommandError: Can't locate revision identified by '013'",
+        "EXIT=1",
+    ]
+    assert run.result.returncode == 1
+
+
+def test_a_red_for_another_reason_reads_miss_and_keeps_the_runner_exit_code(tmp_path):
+    run = Recording(
+        tmp_path,
+        "pytest-migration-red.txt",
+        "docker",
+        *PYTEST_ARGV,
+        exit_code=1,
+        expect="IntegrityError.*ck_orders_total_positive",
+    )
+
+    assert _expect_lines(run) == ["EXPECT=miss IntegrityError.*ck_orders_total_positive"]
+    assert run.lines[-1] == "EXIT=1"
+    assert run.result.returncode == 1
+
+
+def test_the_expected_text_is_matched_with_the_escapes_stripped(tmp_path):
+    run = Recording(
+        tmp_path,
+        "vitest-dump-red.txt",
+        "docker",
+        *VITEST_ARGV,
+        exit_code=1,
+        expect="AssertionError: expected 'seven' to be '7'",
+    )
+
+    [line] = _expect_lines(run)
+    assert line.startswith("EXPECT=hit ")
+    assert "\x1b" not in line
+
+
+def test_a_matching_line_the_filter_drops_still_reaches_the_evidence_on_the_expect_line(tmp_path):
+    run = Recording(
+        tmp_path,
+        "pytest-migration-red.txt",
+        "docker",
+        *PYTEST_ARGV,
+        exit_code=1,
+        expect="Running upgrade 001 -> 002",
+    )
+
+    kept = [line for line in run.leaked("Running upgrade 001 -> 002") if "EXPECT=" not in line]
+    assert kept == []
+    [line] = _expect_lines(run)
+    assert line.startswith("EXPECT=hit Running upgrade 001 -> 002 :: ")
+    assert line.endswith("INFO     Running upgrade 001 -> 002, add    migration.py:611")
+
+
+def test_an_expected_text_that_is_not_a_regex_reads_error_not_miss(tmp_path):
+    run = Recording(
+        tmp_path,
+        "pytest-migration-red.txt",
+        "docker",
+        *PYTEST_ARGV,
+        exit_code=1,
+        expect="ck_orders_total(",
+    )
+
+    [line] = _expect_lines(run)
+    assert line.startswith("EXPECT=error ck_orders_total( :: ")
+    assert run.lines[-1] == "EXIT=1"
+
+
+def test_without_an_expected_text_the_evidence_has_no_expect_line(tmp_path):
+    run = _pytest_red(tmp_path)
+
+    assert _expect_lines(run) == []
 
 
 def _summary(log: Path, script: Path = SUITE_SUMMARY) -> subprocess.CompletedProcess[str]:

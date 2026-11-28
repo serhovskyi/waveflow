@@ -192,7 +192,12 @@ A relay is not a diff summary. It carries what the next link cannot re-derive:
 - what is already done, by sha, one line each — so it is not redone;
 - the next link's **start condition as a predicate**, and whether it currently holds;
 - what this link **learned** that hits the next one specifically;
-- debts handed on by name, each with its issue number or an explicit "not filed";
+- debts handed on by name, each with its issue number or an explicit "not filed", and the
+  task of the next plan that owns it. The relay's commit writes the debt into that task's
+  text — its Files line and a step — because the brief is cut from the plan, not from the
+  relay. A debt no task owns is said to be a close item, with its forecast Δ against the
+  close allowance. Two debts relayed "to the next link" reached its close unowned, and a
+  third named a task whose Files never listed the file it touched;
 - owner decisions still open, stated as decisions, not as background.
 
 Operational claims rot like numbers. A relay that says "the suite is 1796" is stale within

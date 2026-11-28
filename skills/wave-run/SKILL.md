@@ -105,7 +105,7 @@ For each task, in order, one at a time:
    If `git branch --show-current` is not <link branch>, stop and report; never switch branches.
    Before every commit run the lint gates below on the files the task touched, and fix a non-zero exit before the commit, never commit one. After the commit, run them again through `<evidence runner> <file>`: that run, on the committed tree, is the evidence; a run made before the commit is not.
    <profile § Reply contract, verbatim>
-   A red that proves a gate: commit the implementation first, so the diff shows only the plant; then cp the files, mutate, `<evidence runner> <file> git status --porcelain` and `<evidence runner> <file> git diff -- <files>` first, then the run, then restore from the copy, cmp, and `git diff --exit-code --stat -- <files>`.
+   A red that proves a gate: commit the implementation first, so the diff shows only the plant; then cp the files, mutate, `<evidence runner> <file> git status --porcelain` and `<evidence runner> <file> git diff -- <files>` first, then the run with `EVIDENCE_EXPECT='<the gate row's red text>'`, then restore from the copy, cmp, and `git diff --exit-code --stat -- <files>`.
    Your commits carry code and tests only. Evidence files are never in them: they stay in the working tree under the task's evidence directory, and the controller lands them after the audit as the task's one record commit.
    Every `EXIT=` you report or record is printed by the shell that ran the command (the evidence runner, or `; echo "EXIT=$?"` on the runner itself, never after a pipe); never type one, and a run without one is run again.
    Every line of an evidence file is written by the evidence runner; never prepend, append or edit one.
@@ -129,6 +129,12 @@ For each task, in order, one at a time:
    red's cause back from its failure text. Every close round whose brief carried the form
    produced the diff. Two implementers planted before committing and recorded an empty or
    implementation-mixed mutation diff; the ones that committed first did not.
+
+   The expect half exists because a red's cause was read back from its log by the auditor,
+   and four planted reds of one wave failed on something else — a missing revision, a missing
+   relation, a constructor — each found only by the audit and each costing a round.
+   `wave-harness`'s `evidence-run` prints `EXPECT=hit|miss` against the row's text; another
+   runner leaves the cause to be read from the log.
 
    The code-only line exists because evidence was landing one file per commit, from the
    implementer and the controller in turn: one link closed with 29 commits, 17 of them
@@ -201,10 +207,16 @@ For each task, in order, one at a time:
    **A task that claims a moved gate or a planted red is audited before it is complete.**
    After the reviewer approves, if the task's plan or brief claims either, dispatch the
    wave's evidence auditor with the ledger, the task's report file and that task's rows of
-   the gate table — not the diff. The task is not complete until the audit HOLDS; on
+   the gate table — not the diff — and the files of the per-task set you ran at the task head
+   (step 6): run that set first, and dispatch the audit once its files hold an `EXIT=`. The
+   task is not complete until the audit HOLDS; on
    INCOMPLETE the implementer fills the missing evidence and the task is audited again. The
    controller saves the verdict as `task-<n>-audit.md` next to the ledger. A task that
    claims no gate gets no audit.
+
+   The run-first order exists because audits dispatched while the controller's head runs were
+   still going came back INCOMPLETE on those runs alone — in one link on three tasks of six,
+   one of them with nothing else missing — and each was audited again for one file.
 
    The per-task audit exists because the final audits of two consecutive links returned
    EVIDENCE INCOMPLETE and cost close rounds. Run per task in the next two, it returned
