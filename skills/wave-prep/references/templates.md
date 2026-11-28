@@ -81,9 +81,14 @@ files**. `$LOG` is a directory in the session's scratchpad, never in the repo. T
 are profile § Suites, copied here and nowhere else in the wave, so no link re-derives them:
 
 ```bash
-<suite command> > "$LOG/base-<suite>.log" 2>&1; echo EXIT=$? >> "$LOG/base-<suite>.log"   # one line per suite
-grep -hE "<the summary lines profile § Suites names>|EXIT=" "$LOG"/base-*.log > "$E/baseline.txt"
+<evidence runner> "$LOG/base-<suite>.txt" <suite command>   # one line per suite
+grep -HE "^\[evidence-run\]|<the summary lines profile § Suites names>|EXIT=" "$LOG"/base-*.txt > "$E/baseline.txt"
 ```
+
+Each suite runs through the evidence runner (profile § Evidence tooling), so each block of
+`baseline.txt` carries the tree its suite ran on. A key printed by the `grep` that copies the
+summaries is the key of the `grep`, not of the suites. A runner that prints no tree key records
+`git rev-parse HEAD`, the tree-key hashes and the porcelain into the same file before each suite.
 
 **Adopting the previous close.** Every link's close records, through the evidence runner,
 before its runs and again after them: `git rev-parse HEAD`, `git rev-parse HEAD:<path>` for
