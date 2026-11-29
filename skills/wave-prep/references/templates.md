@@ -76,19 +76,32 @@ wave file exists to prevent.>
 
 ## Baseline method
 
-Before every link, each suite the wave touches, **in the background, one at a time, into log
-files**. `$LOG` is a directory in the session's scratchpad, never in the repo. The commands
-are profile § Suites, copied here and nowhere else in the wave, so no link re-derives them:
+Before every link, each suite the wave touches, **in the background, one at a time, each into
+its own record in `$R`** (rule 5). The commands are profile § Suites, copied here and nowhere
+else in the wave, so no link re-derives them:
 
 ```bash
-<evidence runner> "$LOG/base-<suite>.txt" <suite command>   # one line per suite
-grep -HE "^\[evidence-run\]|<the summary lines profile § Suites names>|EXIT=" "$LOG"/base-*.txt > "$E/baseline.txt"
+mkdir -p "$R" "$E"      # both paths are in the link prompt; set them again in every shell call
+<evidence runner> "$R/base-<suite>.txt" <suite command>   # one line per suite
 ```
 
-Each suite runs through the evidence runner (profile § Evidence tooling), so each block of
-`baseline.txt` carries the tree its suite ran on. A key printed by the `grep` that copies the
-summaries is the key of the `grep`, not of the suites. A runner that prints no tree key records
-`git rev-parse HEAD`, the tree-key hashes and the porcelain into the same file before each suite.
+A full run of a profile § Suites row at link start, link verification or the close is a suite
+run; one at a task head is a task record. A suite run's record is `base-<suite>.txt`,
+`link-<suite>.txt` or `close-<suite>.txt`; a repeat adds a suffix. An adopted suite has no
+record.
+
+Each suite runs through the evidence runner (profile § Evidence tooling), so each record
+carries the tree its suite ran on. A runner that prints no tree key records
+`git rev-parse HEAD`, the tree-key hashes and the porcelain into the same record before each
+suite, and its key lines join the pattern below. `link-suites.txt` takes these lines from
+every suite run's record. The close appends its own, and lists no earlier record again:
+
+```bash
+<evidence runner> "$E/link-suites.txt" grep -aHE "^\[evidence-run\]|<the summary lines profile § Suites names>|EXIT=" "$R/<record>.txt" …
+```
+
+The lines with a record's name in front are the suites'. The key, command and `EXIT=` around
+them belong to the `grep`.
 
 **Adopting the previous close.** Every link's close records, through the evidence runner,
 before its runs and again after them: `git rev-parse HEAD`, `git rev-parse HEAD:<path>` for
@@ -98,10 +111,9 @@ paths. `wave-harness`'s `evidence-run` writes these lines itself on every run wh
 three commands through itself. The next link adopts a suite's close count without running it when that suite's key
 is unchanged and its paths are clean, and runs it otherwise.
 
-`$E` is the link's evidence directory. `baseline.txt`, and the close's `close-suites.txt` made
-the same way, are committed with the link's evidence: the scratchpad logs do not survive a
-reboot, and the failure names the "same failures before and after" claim rests on are in
-those lines.
+`link-suites.txt` is in git because `$R` is local: the next link adopts its counts from that
+file, and the failure names the "same failures before and after" claim rests on are in its
+lines.
 
 Record **every summary number profile § Suites names, and `EXIT=`**, per suite — at least the
 total, the file count and the failure count. A file that fails does not change the total, so
@@ -127,10 +139,39 @@ Rules for every link:
 4. Red is read for its cause: the tree is shared, and the failure may not be yours. A planted
    red runs with `EVIDENCE_EXPECT='<the row's red text>'`, and `EXPECT=miss` is a red for
    another reason, whatever its exit.
-5. A red that proves a gate is saved raw — the minimal mutation diff, the full runner
-   output, `EXIT=` — as a `.txt` under `docs/superpowers/plans/evidence/<wave>/` (`*.log`
-   is gitignored), and named in the report. A red described only in prose is re-produced
-   at close.
+5. Records are local; git gets two files per link.
+   - **Records.** Every record is a file in `$R`, with the runner's full log
+     (`<file>.raw.log`) beside it. A runner that keeps no full log writes the whole output into
+     the record. `$R` is empty at link start; a resumed session keeps its records, the baseline
+     included. The runner appends, so a repeated run gets a new file name.
+   - **Reds.** A planted red has three records: `<red>-diff.txt` (the porcelain and the minimal
+     mutation diff), `<red>-red.txt` (the run) and `<red>-restored.txt` (`cmp` and
+     `git diff --exit-code`). A red on code not yet fixed has only `<red>-red.txt`. The report
+     names them. A red described only in prose is re-produced at close.
+   - **The cause.** The runner filters test output, so the cause of a red is read in its full
+     log. A line of the cause that `<red>-red.txt` lacks gets `<red>-cause.txt`, as the reply
+     contract says.
+   - **In git.** `$E` gets `reds.txt`, the whole records of every red and its cause, and
+     `link-suites.txt` (Baseline method), the tree key, summary lines and `EXIT=` of every
+     suite run. A link with no red has no `reds.txt`, and one with no suite run before its close has no
+     `link-suites.txt` until then. A third file exists only when the link
+     prompt names it. `reds.txt` and a third file are built with `cat`, through the evidence
+     runner, over records listed by name, never by a glob: `cat` and `grep` fail on a missing
+     record. A build must exit 0. Each build adds its own key, command and `EXIT=`; a record's
+     own `EXIT=` is above the build's. No `.raw.log` goes into git. Before building a file
+     again that is not committed yet, delete it and its `.raw.log`.
+   - **Commits.** There are two. Once every final review is settled, with no fix round left, and
+     the evidence audit holds on the records in `$R`, the files are built, the auditor compares
+     them with their records, and they land as `docs(evidence): <link>`; with no file to build, there is no such commit. The
+     close appends its
+     own records with the same commands, as `docs(evidence): <link> close`: its last commit, so
+     that no later commit moves a suite's key. Before it appends, it saves a copy of each
+     committed file outside `$E`. A failed append is undone from that copy with plain `cp`, and
+     the close commit only adds lines to the files it changes. Nothing else under `$E` is
+     committed: no baseline, task or partial commit. A session that stops early leaves its
+     records in `$R`.
+   - **Until when.** `$R` stays until the next wave's prep, which deletes it only on the
+     owner's yes.
 6. Every gate check runs through the evidence runner (profile § Evidence tooling), including
    one whose expected output is empty: an empty file cannot tell "nothing printed" from
    "never ran", and `EXIT=` can. A diff that must be empty uses `--exit-code`.
@@ -140,9 +181,9 @@ Rules for every link:
    commit for a reason, and an allowed hit's line number is re-measured at the task commit
    with `git grep -n`, never carried from the plan. A hand-written grep with its own exit
    test is not evidence. The exact command is profile § Evidence tooling.
-8. A task that plants a red commits twice: the source first, then its evidence, so the plant's
-   diff shows only the plant (`wave-run`'s reply contract). A plan step that names one commit
-   for both is a conflict the implementer resolves by guessing.
+8. A task that plants a red commits its source first, so the plant's diff shows only the plant
+   (`wave-run`'s reply contract). Its records stay in `$R`. A plan step that commits evidence
+   is overridden by rule 5.
 <then profile § Rules for every link, verbatim, numbered on from 9>
 
 ## Do not
@@ -152,7 +193,9 @@ Rules for every link:
 - Dispatch two implementers at once.
 - Restore a mutation with `git checkout`, `git restore` or `git stash`: the tree is shared,
   and each of them also reverts what is not yours. Save a copy before mutating, restore
-  from it, and confirm with `cmp` — or mutate a copy inside the container.
+  from it with plain `cp` and confirm with `cmp` — or mutate a copy inside the container.
+  Never `cp -p`: it brings the old mtime back, and a server that reloads on a newer mtime
+  keeps running the mutation while `cmp` and `git diff` read clean.
 - File an issue without the owner's decision.
 - Push, or open a PR.
 ```
@@ -176,6 +219,9 @@ this link.
 **Branch:** `<branch>` from a fresh `main`
 **Relay from the previous link:** `docs/superpowers/plans/<wave>-HANDOFF-<id>.md`
 **Ledger:** `.superpowers/sdd/<wave>-<id>/progress.md`
+**Local records (`$R`):** `.superpowers/sdd/<wave>/evidence-<id>`
+**Evidence in git (`$E`):** `docs/superpowers/plans/evidence/<wave>-<id>`
+**Third evidence file:** <name, its records and the reason, as the plan says, or "none">
 
 ## Start predicates — all must hold
 
@@ -183,6 +229,7 @@ this link.
 |---|---|
 | previous link is in `main` | `git merge-base --is-ancestor <prev branch> main` |
 | tree clean | `git status --porcelain` empty |
+| `$R` is ignored and empty (a resumed session keeps its records) | `git check-ignore -q "$R/x"` and `git check-ignore -q "$E/x.raw.log"` exit 0 (the second only when the runner keeps a full log); `ls -A "$R"` lists no file, and a missing directory is empty. Check it before the baseline |
 | generated mirrors unmodified | `git status --porcelain <mirrors from WAVE.md>` empty |
 | <link-specific predicate> | <command> |
 

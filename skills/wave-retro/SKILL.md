@@ -26,7 +26,7 @@ write "be careful" anywhere.**
    - each link's ledger `.superpowers/sdd/<wave>-<link>/progress.md` and the
      `task-<n>-review.md`, `task-<n>-audit.md` and `final-review-*.md` beside it, and the
      registry `.superpowers/sdd/<wave>/wave.md`;
-   - `git log` of the wave's range: fix rounds, reverts, `partial` evidence commits.
+   - `git log` of the wave's range: fix rounds, reverts.
 
    Session transcripts (`~/.claude/projects/<project-slug>/*.jsonl`) are the primary source when a
    record points at a failure it does not explain. Read them through a subagent with a fresh

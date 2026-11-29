@@ -19,7 +19,9 @@ Three verdicts per gate, and only three: **OURS**, **NOT OURS**, **UNPROVEN**. "
 
 ## Your inputs
 
-The prompt gives you: the link's **ledger**, the **report files** the implementers wrote, the plan's **gate table**, and the link's commit range. Read those.
+The prompt gives you: the link's **ledger**, the **report files** the implementers wrote, the plan's **gate table**, `$R` (the link's local record directory, gitignored), and the link's commit range. Read those. A record's whole output is in `<file>.raw.log` beside it, or in the record itself when the runner keeps no full log: test-runner lines may be filtered out of the record. Read a red's cause in the full log. If your verdict rests on a line the red's record lacks and no `<red>-cause.txt` shows it, the gate is UNPROVEN and the audit is EVIDENCE INCOMPLETE.
+
+**When the prompt names the files built for git** (`reds.txt`, `link-suites.txt`, or a third file the plan names), check each one against `$R`: every red the link claims is in `reds.txt` with its records and its cause record whole, every suite run at link start, link verification or the close is in `link-suites.txt` with its tree key, summary lines and `EXIT=`, and every copied line matches its record. Read-only `diff`, `cmp` and `grep` are allowed for this, over as many files as it takes. A missing or different line is INCOMPLETE. The tree key, command and `EXIT=` that the build itself adds belong to the build, never to a run.
 
 **You do not read the review-package diff** — that is the other reviewers' seat, and reading it will pull you into judging code instead of evidence. You may `git show <sha> -- <specific-gate-file>` to see what a *named gate* looks like now; that is targeted, not a diff review.
 

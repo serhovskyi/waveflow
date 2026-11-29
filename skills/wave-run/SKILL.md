@@ -12,7 +12,7 @@ review.
 
 **You do not edit files under the link's plan. Not product code, not test code, not a
 spec, not an import, not a name, not a comment.** The only files you write are the ledger,
-the registry and the reports this skill names. There is no size below which this stops
+the registry, the reports this skill names, and evidence files through the evidence runner. There is no size below which this stops
 applying, and no file type it excludes: a "one-line fix in a test" is a change that ships
 without review, in a repo whose gates live in test files.
 
@@ -61,8 +61,11 @@ session's commits, and every one must appear in the ledger. Where sessions share
 commit as the same git user, the ledger — not the author field — is what tells a foreign
 commit from yours.
 
+Then the link's own predicates from its start prompt. They come before the baseline, which
+writes into `$R`.
+
 Then the baseline, by the WAVE's **Baseline method** — its commands and the numbers it
-says to record, into the ledger before anything else. This skill does not carry its own
+says to record, into the ledger before the first dispatch. This skill does not carry its own
 copy of those commands.
 
 A suite is **adopted, not re-run**, when the previous link's close recorded its tree key and
@@ -72,8 +75,6 @@ suite. Record the adopted file and both hash sets in the ledger. A close that re
 key is run. Commits after the close that touch none of those paths — the close evidence,
 the relay, the registry — do not move a key; anything that does, a neighbour's commit
 included, does.
-
-Then the link's own predicates from its start prompt.
 
 **Any red predicate is a stop, not a note.** Foreign uncommitted work means another
 session owns this tree. An unmergeable previous link means the wave is not ready. A red
@@ -98,16 +99,19 @@ For each task, in order, one at a time:
    none of its three plants run, and the task cost a resume to plant them.
 
    The reply contract is fixed text, because no brief carries it: the lines below,
-   verbatim, with profile § Reply contract inserted where marked, also verbatim.
+   verbatim, with profile § Reply contract inserted where marked, also verbatim, and every placeholder
+   filled in: `<$R>` is the absolute path of the link prompt's `$R`.
 
    ```
    Run every command in the foreground; never end your turn while one is running.
    If `git branch --show-current` is not <link branch>, stop and report; never switch branches.
    Before every commit run the lint gates below on the files the task touched, and fix a non-zero exit before the commit, never commit one. After the commit, run them again through `<evidence runner> <file>`: that run, on the committed tree, is the evidence; a run made before the commit is not.
    <profile § Reply contract, verbatim>
-   A red that proves a gate: commit the implementation first, so the diff shows only the plant; then cp the files, mutate, `<evidence runner> <file> git status --porcelain` and `<evidence runner> <file> git diff -- <files>` first, then the run with `EVIDENCE_EXPECT='<the gate row's red text>'`, then restore from the copy, cmp, and `git diff --exit-code --stat -- <files>`.
+   A planted red: commit the implementation first, so the diff shows only the plant; then cp the files to a scratch directory outside the repo, mutate, `<evidence runner> <$R>/<red>-diff.txt git status --porcelain` and `<evidence runner> <$R>/<red>-diff.txt git diff -- <files>` first, then the run with `EVIDENCE_EXPECT='<the gate row's red text>'` into `<$R>/<red>-red.txt`, then read its cause and record what is missing, as below, then restore from the copy with plain `cp`, never `cp -p`, then `cmp` and `git diff --exit-code --stat -- <files>`, both through `<evidence runner> <$R>/<red>-restored.txt`.
+   A red on code not yet fixed is run before the fix, into `<$R>/<red>-red.txt`; it needs no plant.
+   Read each red's cause in `<$R>/<red>-red.txt.raw.log`, or in the record itself when the runner keeps no full log. If a line of it is missing from the record, record it: `<evidence runner> <$R>/<red>-cause.txt grep -anF -e '<text of that line>' <$R>/<red>-red.txt.raw.log`, which must print the test's own line, not the command or the `EXPECT=` line. If the test runner itself shortened the difference, run the red again before the restore, or before the fix, with the runner's full-difference option, into `<$R>/<red>-cause.txt`.
    Before the first edit, at the task base, run through `<evidence runner> <file>` the base side of every comparison the task reports: the test count of each test module the task changes. After every plant, the restore proof above is part of the same deliverable. Your report lists each of these files; a task without them is not done.
-   Your commits carry code and tests only. Evidence files are never in them: they stay in the working tree under the task's evidence directory, and the controller lands them after the audit as the task's one record commit.
+   Your commits carry code and tests only. Every evidence file goes into `<$R>`, which is gitignored, and you commit none of them; this overrides any step of the brief that saves evidence elsewhere or commits it. Every file name, `<red>` included, starts with `t<n>-`, your task number, unless the brief runs the link verification: its suite records are `link-<suite>.txt`. The evidence runner appends, so a run never writes to a file that another run or task made: a repeated run gets a new name.
    Every `EXIT=` you report or record is printed by the shell that ran the command (the evidence runner, or `; echo "EXIT=$?"` on the runner itself, never after a pipe); never type one, and a run without one is run again.
    Every line of an evidence file is written by the evidence runner; never prepend, append or edit one.
    Reply with exactly four lines: status · commits · tests (one line, Δ) · caveats.
@@ -145,8 +149,13 @@ For each task, in order, one at a time:
    The code-only line exists because evidence was landing one file per commit, from the
    implementer and the controller in turn: one link closed with 29 commits, 17 of them
    evidence. Every one of those commits is a ledger row and a `git log <base>..HEAD` line
-   the controller reads back. The task's record is one commit (step 6), so nobody but the
-   controller commits under the evidence directory.
+   the controller reads back. One commit per task still put every record into git, and the
+   evidence outgrew the code. Records are local now, and only the controller commits under
+   the evidence directory (WAVE rule 5).
+
+   The plain-`cp` half exists because `cp -p` brings back a file's old mtime, and a server
+   that reloads on a newer mtime keeps running the plant. `cmp` and `git diff` still read
+   clean, and the server still answers.
 
    The exit line exists because a close record once carried an `EXIT=0` typed by hand
    beside a suite log with no exit at all, and because `git diff --stat` exits 0 on a
@@ -160,7 +169,7 @@ For each task, in order, one at a time:
    their porcelain — on every run, because a header the dispatch asked for was still
    missing from the first audit of three tasks running.
 
-   A full suite log is never committed: the evidence records its command, the summary lines
+   A full suite log is never committed: git gets its tree key (WAVE rule 5), the summary lines
    profile § Suites names and the runner's `EXIT=`. One full log reached 85 MB.
 
    An implementer that backgrounded its suite once ended with no hand-back and no commit;
@@ -212,9 +221,10 @@ For each task, in order, one at a time:
 
    **A task that claims a moved gate or a planted red is audited before it is complete.**
    After the reviewer approves, if the task's plan or brief claims either, dispatch the
-   wave's evidence auditor with the ledger, the task's report file and that task's rows of
-   the gate table — not the diff — and the files of the per-task set you ran at the task head
-   (step 6): run that set first, and dispatch the audit once its files hold an `EXIT=`. The
+   wave's evidence auditor with the ledger, the task's report file, that task's rows of
+   the gate table and `$R` — not the diff — and the files of the per-task set you ran at the
+   task head (step 6): run that set first, and dispatch the audit once its files hold an
+   `EXIT=`. The
    task is not complete until the audit HOLDS; on
    INCOMPLETE the implementer fills the missing evidence and the task is audited again. The
    controller saves the verdict as `task-<n>-audit.md` next to the ledger. A task that
@@ -228,13 +238,9 @@ For each task, in order, one at a time:
    EVIDENCE INCOMPLETE and cost close rounds. Run per task in the next two, it returned
    INCOMPLETE four times, each filled before the next task began; the final audit still
    found one row.
-6. Land the task's record, then write the ledger and print the status line.
-
-   The record is one commit, `docs(evidence): <link> T<n>`, made once the audit holds (or
-   the review approves, for a task with no gate): every evidence file the task produced —
-   the implementer's red, green, plants and lint, each fix round's, and the controller's
-   own runs at the task head. The link close lands the same way, as one
-   `docs(evidence): <link> close`.
+6. Once the audit holds (or the review approves, for a task with no gate), write the ledger
+   and print the status line. The task's records stay in `$R`, your own runs at the task
+   head included, and nothing is committed for them (WAVE rule 5).
 
    **Your runs at a task head are the per-task set profile § Suites names, not the full
    suites.** Full suites run once per link, at its verification task or its close, one at
@@ -268,8 +274,8 @@ the one budget the link cannot refill, for information two subagents already hav
 | Never paste the history of previous tasks | a real session reached a 42k-character prompt that was 99% pasted history |
 | The diff reaches the reviewer as a **file**, never through your context | |
 | Reports are files; you receive four lines | |
-| Your own suite runs go in the background, into a log file; read the summary lines and `EXIT=` | full suite output is thousands of lines. This is the controller's rule; implementers run in the foreground (the reply contract) |
-| The `EXIT=` you read is one the runner's shell wrote into the log; a log without one is re-run, never summarised | a typed or missing exit code is the one number nobody re-checks, and `\| tail` reports the tail's |
+| Your own suite runs go in the background, through the evidence runner, each into a new record in `$R`; read the summary lines and `EXIT=` | full suite output is thousands of lines. This is the controller's rule; implementers run in the foreground (the reply contract) |
+| The `EXIT=` you read is one the runner's shell wrote into the record; a record without one is re-run, never summarised | a typed or missing exit code is the one number nobody re-checks, and `\| tail` reports the tail's |
 | Your own targeted runs follow profile § Run notes | the controller's plant runs are evidence too, and go green about nothing the same way |
 | Never read a subagent transcript | they are larger than everything else combined |
 | The ledger is your memory | after a compaction, trust the ledger and `git log`, not recollection |
@@ -298,7 +304,8 @@ against the **tasks** forecast; tests a review fix or evidence round adds count 
 2. **The evidence against the logs**: the wave's evidence auditor (`WAVE.md` § Reviewers;
    a `gate-evidence-auditor` agent is the reference implementation, and a repo without one
    must supply the role before trusting this stage). It gets the ledger, the report files,
-   the per-task `task-<n>-audit.md` verdicts and the plan's gate table — **not** the diff.
+   the per-task `task-<n>-audit.md` verdicts, the plan's gate table and `$R` — **not** the
+   diff.
    Did each gate this link claims to have moved actually go red, and for our reason? A gate
    that was already red, or red because of a neighbouring session, proves nothing about
    this link. It never moves the tree: a gate it cannot prove read-only comes back UNPROVEN
@@ -314,6 +321,12 @@ against the **tasks** forecast; tests a review fix or evidence round adds count 
    the signed-off mockup, before the lenses above. A value glued to its unit and
    stripped of its muted style («11,4г» for «11,4 г») passed the task review, both final
    lenses' first pass and the whole suite; only the frames showed it.
+
+Once every lens is settled, with no fix round left, and the evidence lens holds on the final
+records, build the files git gets, as WAVE rule 5 says. Send their paths, `$R`, the
+ledger and the report files to the evidence auditor, which compares each file with its records;
+on INCOMPLETE, build them again and have them compared again. When it holds, commit them as
+one `docs(evidence): <link>` and write its sha into the ledger.
 
 Review is a stage of the link, not an option. A wave that skipped it found four defects
 in a later review that its green suite never saw.
@@ -343,9 +356,9 @@ auditor agent, and is not to be copied back here.
 
 ## When the link cannot finish
 
-Evidence still in the working tree lands first, as `docs(evidence): <link> T<n> partial`, so
-the next session adopts a committed record and not loose files. Then record in the ledger
-where it stopped, what is committed, and what the next session needs.
+Commit no evidence: the records stay in `$R`, and the next session continues with them. Record
+in the ledger where it stopped, what is committed, where `$R` is, and what the next session
+needs.
 `wave-close` reads the ledger, so a link can be closed from a fresh session; the close
 prompt it starts from is written by this session, as `wave-close` describes under "When
 closing moves to a fresh session".

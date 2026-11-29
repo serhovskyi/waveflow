@@ -135,6 +135,7 @@ PREDICATES: <predicate>   (start conditions, as predicates, not descriptions)
 COLLISIONS: <task or plan> ↔ <task or plan> — <shared file or interface>
 STALE SUSPICIONS: <what looks older than the tree>
 SPEC: <the design spec path the plan cites, or none>
+THIRD EVIDENCE FILE: <its name — its records — the reason the plan gives, or none>
 ```
 
 **GATES is checked against the roster, not against memory.** Give each subagent the gate
@@ -190,6 +191,11 @@ must survive the `git switch` between link branches; a tracked registry travels 
 branch and lies the moment a link merges.
 
 All of these documents are written in English.
+
+**Old local records.** `du -sh .superpowers/sdd/*/evidence-*/` lists the record directories of
+earlier links (the WAVE template's rule 5) with their sizes. For each one whose wave has an
+`## Outcome`, ask the owner whether to delete it. Delete it only on a yes: its full logs exist
+nowhere else.
 
 ## Step 6 — review gate
 

@@ -25,19 +25,23 @@ A deferred decision becomes a decision made by default.
 
 The session that ran the link writes `docs/superpowers/plans/<wave>-CLOSE-<id>-PROMPT.md`
 and stops. That prompt names **this skill**, the link, the ledger and registry paths, the
-review and evidence files, and the owner decisions already taken — and nothing about the
+review and evidence files, `$R` and `$E` with the paths from the link prompt, and the owner decisions already taken — and nothing about the
 shape of the steps below. A close prompt that restates a step drifts from it: one asked
 for a separate `-SUMMARY.md` where step 6 says otherwise. Where the prompt and this skill
 disagree on how a step is done, the skill wins.
 
 ## The order
 
+The close starts only with `docs(evidence): <link>` committed, unless WAVE rule 5 says the link
+has none. Without it, go back to `wave-run`'s final review.
+
 1. Summary
 2. Minors triage — one question
 3. Architectural findings — one question
 4. Merge gate — one question
 5. Re-probe the next plan — one question if it drifted
-6. Write the relay, refresh the next prompt, update the registry, print the paste block
+6. Write the relay, refresh the next prompt, update the registry, commit the close evidence,
+   print the paste block
 7. Propagate the link to the vault
 
 Questions go to the owner in this order and one at a time. Never batch them, and never
@@ -144,7 +148,10 @@ the plan *does*). Silently patching a plan that needs a re-pipeline hides how st
 | next link's prompt | refresh predicates and open decisions in place |
 | registry | `.superpowers/sdd/<wave>/wave.md` — status, numbers, deferrals, issues |
 
-Then print the next link's prompt as a paste-into-a-fresh-session block.
+Then run again any suite whose key moved, append the close's suite records to `$E` (WAVE rule
+5), and commit `docs(evidence): <link> close`. On the last link this comes after the
+`## Outcome` and the retirement commit. Only then print the next link's prompt, or the
+post-wave prompt, as a paste-into-a-fresh-session block.
 
 Everything written here is English.
 
@@ -157,13 +164,14 @@ Then retire the wave's session documents, in one commit on `main` after the last
 
 | delete | keep |
 |---|---|
-| `<wave>-LINK-*-PROMPT.md` · `<wave>-HANDOFF-*.md` · `<wave>-CLOSE-*-PROMPT.md` · raw `evidence/` files no document names | `<wave>-WAVE.md` · specs · plans · `*-REPORT.md` · `evidence/*.md` and every evidence file a document, test or comment names · mockups · the post-wave prompt |
+| `<wave>-LINK-*-PROMPT.md` · `<wave>-HANDOFF-*.md` · `<wave>-CLOSE-*-PROMPT.md` · raw `evidence/` files no document names, never a link's `reds.txt`, `link-suites.txt` or named third file | `<wave>-WAVE.md` · specs · plans · `*-REPORT.md` · `evidence/*.md` and every evidence file a document, test or comment names · mockups · the post-wave prompt |
 
 They existed to start one session each; once the wave is closed nothing reads them, and a
 grep over `plans/` keeps finding their stale predicates. A raw evidence file — a suite log,
 a probe dump, a snapshot — earns its keep only by being cited: a gate's red run that a
 REPORT names is the proof the auditor reads, an unnamed one is output nobody will open.
-Measure by basename (`git grep -F`) before deleting; age is never the criterion. Before deleting, read every relay's
+Measure by basename (`git grep -F`) before deleting; age is never the criterion. `$R`, the
+local records of each link, stays until the next wave's prep. Before deleting, read every relay's
 **debts handed on** and **what this link learned**: whatever is still open and absent from
 the link reports moves into the summary or the post-wave prompt. A debt that lives only in a
 deleted relay is a debt nobody will find — `git log` keeps the text, not the reason to look.
@@ -204,11 +212,12 @@ Operational claims rot like numbers. A relay that says "the suite is 1796" is st
 hours; one that says "record the suite before starting" stays true.
 
 The one number a relay may hand on is the close count **with its tree keys**: the start
-predicate names the close file, the hashes it recorded and the `git rev-parse` that checks
+predicate names the close file (the link's `link-suites.txt`), the hashes it recorded and the `git rev-parse` that checks
 them, so the next link adopts the count only while the tree it was measured on still holds
 (`wave-run`, Preflight). A close file without the keys hands on nothing — the next link runs
 its baseline.
 
+The close's own suite runs go into new `$R/close-<suite>.txt` records, and step 6 commits them.
 The close is re-recorded every time its tree key moves, and each re-record holds the same line
 as the first: **every `EXIT=` in the close file is printed by the shell that ran the command**
 — the evidence runner (profile § Evidence tooling), or `; echo "EXIT=$?"` on the runner
