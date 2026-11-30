@@ -390,6 +390,59 @@ def test_a_push_refusal_names_the_configured_owner(monkeypatch, repo_without_con
     assert f"Ask {'the maintainer' if config else 'the owner'} to run it" in reason, reason
 
 
+def _as_agent(agent: str | None, command: str) -> dict:
+    payload = {"tool_input": {"command": command}}
+    if agent is not None:
+        payload["agent_type"] = agent
+    return run_hook(GUARD_BASH, payload)
+
+
+@pytest.mark.parametrize("agent", ["code-reviewer", "wave-skills:spec-reviewer"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        "docker compose exec -T api python -",
+        "docker compose -f compose.e2e.yml exec api true",
+        "docker compose run --rm api true",
+        "docker exec shop-api-1 true",
+        "cd api && docker compose exec api true",
+        "bash -c 'docker compose exec api true'",
+        "timeout 30 docker exec shop-api-1 true",
+        "make test-api",
+    ],
+)
+def test_a_listed_agent_is_refused_its_listed_commands(agent, command):
+    """rule: reviewers-run-nothing-in-containers. Twice a final reviewer reached into a
+    container its prompt had ruled out; only a permission classifier stopped the second."""
+    out = _as_agent(agent, command)
+    assert verdict(out) == "deny", (agent, command)
+    assert (
+        "Reviewers run nothing in the containers"
+        in (out["hookSpecificOutput"]["permissionDecisionReason"])
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "docker logs shop-api-1",
+        "docker inspect -f '{{.Image}}' shop-api-1",
+        "grep -rn 'docker compose exec' docs",
+        "grep -n make Makefile",
+        "git diff HEAD~1 -- compose.yml",
+    ],
+)
+def test_a_listed_agent_keeps_the_commands_that_read(command):
+    """rule: reviewers-run-nothing-in-containers."""
+    assert _as_agent("code-reviewer", command) == {}, command
+
+
+@pytest.mark.parametrize("agent", [None, "implementer", "other:implementer"])
+def test_the_main_session_and_an_unlisted_agent_may_run_the_listed_commands(agent):
+    """rule: reviewers-run-nothing-in-containers."""
+    assert _as_agent(agent, "docker compose exec -T api true") == {}, agent
+
+
 def _pipefail(command: str, cwd: Path | None = None) -> dict:
     payload = {"tool_input": {"command": command}}
     if cwd is not None:

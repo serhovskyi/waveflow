@@ -7,6 +7,18 @@ the skills look them up by name.
 Write only what is true of this repo. A section with nothing to say holds `none`, never a
 placeholder: an empty section reads as "not filled in", `none` reads as "checked".
 
+**A check command enters the profile with three recorded runs of its final text**, made
+before the line is added:
+
+- **pass:** the good state exits 0;
+- **fail:** the failure that the check exists because of, reproduced on a copy, exits non-zero;
+- **empty:** nothing to check (no process, no file, no match) exits non-zero.
+
+A check only reads. One that first repairs the state it measures (touches a file, restarts a
+server) cannot fail on it. If a run gives the wrong exit, fix the command and repeat all three
+runs. One check was added without its fail run, and passed on the very failure its own
+paragraph described.
+
 `profile-example.md`, next to this file, is the same template filled in for an invented repo —
 read it for the shape a finished profile has.
 
@@ -57,7 +69,10 @@ command with its exact form, e.g.:
     Before every commit run `<evidence runner> <file> <linter> <files>` and `<evidence runner> <file> <type-check>`.
     Run a spec under its own project/config: <how this repo's test runner selects one>.
 
-Under the block, one paragraph per line saying which failure it exists because of.
+Under the block, one paragraph per line saying which failure it exists because of. A check
+line's paragraph ends with its three runs:
+
+    Runs: pass <how> EXIT=0 · fail <the failure, reproduced> EXIT=<n> · empty <what was missing> EXIT=<n>
 
 ## Run notes
 

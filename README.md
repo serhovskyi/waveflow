@@ -179,13 +179,14 @@ Three zero-token scripts do the counting, so prose and reality cannot drift:
 ```bash
 WP=~/.claude/skills/wave-prep
 "$WP/scripts/plan-extract" docs/superpowers/plans/<wave>-<link>.md      # task table, files, forecast
-"$WP/scripts/plan-probe"   docs/superpowers/plans/<wave>-{a,b,c}.md --quiet  # MOVED / DEAD / MISSING / COLLISION
+"$WP/scripts/plan-probe"   docs/superpowers/plans/<wave>-{a,b,c}.md --quiet  # MOVED / DEAD / MISSING / COLLISION / TAIL
 "$WP/scripts/profile-probe" --quiet                                       # the repo profile vs. the tree
 ```
 
 `plan-probe` catches the failure mode these skills were built around: a plan goes stale the
 moment a neighbouring link lands — one link's move once killed six addresses cited by a plan two
-waves away.
+waves away. It also names the sections below the last task (`TAIL`): that task's brief is cut
+to the end of the file, so its implementer would get them too.
 
 **Triggers:** "prepare the wave", "run link b2", "close this link", "hand over the next link"
 
@@ -367,6 +368,7 @@ first, so a `git push` quoted inside a file you write is not a push.
 | `pkill-f-self-match` | `pkill -f <pattern>` | the pattern matches the shell running it |
 | `vitest-environment-flag` | `vitest --environment …` | does not override vitest `projects`: the run silently keeps the project's own environment. Use `--project` |
 | `host-only-runner` · `host-only-npm-script` | programs and npm scripts your `harness.toml` names | a runner that must run inside the container; the refusal names what to run instead |
+| your `agent_deny` ids | the commands your `harness.toml` denies to the agents it names | the `reason` string you wrote, e.g. reviewers run nothing in a container a suite is using. The main session and other agents keep them |
 | `guard-crashed` | anything, when the hook itself raised | a crashed guard has judged nothing; the refusal names the exception and the `--unlink` that turns it off meanwhile |
 
 **What it warns on** — answers that are true and mean something else:
@@ -389,7 +391,7 @@ What the wave skills' reply contract runs gates through. `link-harness.sh` links
 
 | tool | does | exit |
 |---|---|---|
-| `evidence-run <file> <cmd…>` | appends to `<file>` the command line, its output and an `EXIT=<n>` printed by its own shell. Inside a git work tree each run opens with the tree it saw: `[evidence-run] tree HEAD=<sha> HEAD:<path>=<sha>…` for every `[evidence] key_paths` entry, then one `[evidence-run] porcelain` line per changed path of the key, or `porcelain clean`; without `key_paths` the key is the whole tree, and the evidence file and its raw log are never in their own porcelain. The whole output goes to `<file>.raw.log` beside it; what lands in `<file>` is filtered — test-runner noise and long tracebacks trimmed, `git`/`diff`/`grep`/`cat`/`ls` output kept verbatim. If the filter itself fails, the raw output goes in whole with a line saying so. With `EVIDENCE_EXPECT=<python regex>` set, an `EXPECT=hit <regex> :: <first matching line>`, `EXPECT=miss <regex>` or `EXPECT=error <regex> :: <why>` line comes before `EXIT=`, matched over the whole output with its escapes stripped: whether a planted red failed for the reason it was planted for. Without a command it is a usage error | the command's own |
+| `evidence-run <file> <cmd…>` | appends to `<file>` the command line, its output and an `EXIT=<n>` printed by its own shell. Inside a git work tree each run opens with the tree it saw: `[evidence-run] tree HEAD=<sha> HEAD:<path>=<sha>…` for every `[evidence] key_paths` entry, then one `[evidence-run] porcelain` line per changed path of the key, or `porcelain clean`; without `key_paths` the key is the whole tree, and the evidence file and its raw log are never in their own porcelain. The whole output goes to `<file>.raw.log` beside it; what lands in `<file>` is filtered — test-runner noise and long tracebacks trimmed, `git`/`diff`/`grep`/`cat`/`ls` output kept verbatim. If the filter itself fails, the raw output goes in whole with a line saying so. After the output, `[evidence-run] ran <start> to <end>` dates the run in UTC. With `EVIDENCE_EXPECT=<python regex>` set, an `EXPECT=hit <regex> :: <first matching line>`, `EXPECT=miss <regex>` or `EXPECT=error <regex> :: <why>` line comes before `EXIT=`, matched over the whole output with its escapes stripped: whether a planted red failed for the reason it was planted for. Without a command it is a usage error | the command's own |
 | `absence-check --rev R --base B --pattern ERE [--allow path:n]… -- paths` | proves "the pattern is gone at R": greps the revisions, never the working tree, and refuses a base where the pattern never hit — a check that was always green proves nothing | `0` gone at R · `1` hits remain · `2` invalid check · `3` no hit at base |
 | `suite-summary <log>` | the last run's summary lines and its `EXIT=` from an evidence log (an appended log holds several runs); refuses a log with no run in it | `0` found · non-zero otherwise |
 
@@ -415,6 +417,7 @@ an invented Django + React repo where every dev command runs inside Docker Compo
 | `[guard_bash.host_only_npm]` | npm scripts refused on the host | `test = "make test-web"` |
 | `[[guard_bash.warn_make]]` | make targets worth a warning, with an `id` and a `reason` (`{target}` is substituted) | a local `make ci` that CI never runs |
 | `[[guard_bash.warn_program]]` | programs worth a warning wherever they run, also as `npx <program>` | `npx prettier` in a repo formatted by eslint |
+| `[[guard_bash.agent_deny]]` | `agents`, the `commands` refused to them, an `id` and a `reason`. A plugin's agent is named without the plugin. A command matches by its program, with its other words in order and options allowed between them (`docker compose exec` matches `docker compose -f x.yml exec api …`) | `docker compose exec` for reviewer agents |
 | `[session_state]` | `memory_budget` in bytes for the project's always-loaded `MEMORY.md`, a `memory_hint` appended to that warning; `warn_on_default_branch = false` for a repo that commits on its default branch by design | `memory_budget = 6144` |
 | `[warn_pipefail]` | `runners` — your own runner commands beyond pytest/vitest/jest/… | `runners = ["./manage.py test"]` |
 | `[evidence]` | `runners` — the commands `evidence-run` filters as test-runner output | `runners = ["test-api", "test-web"]` |

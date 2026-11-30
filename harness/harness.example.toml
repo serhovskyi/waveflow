@@ -35,6 +35,13 @@ id = "npx-prettier"
 programs = ["prettier"]
 reason = "prettier is not this repo's formatter; npx installs a fresh one and reformats against the repo's style. Use `make lint-fix-web`."
 
+# Commands refused to named subagents only; the main session and other agents keep them.
+[[guard_bash.agent_deny]]
+id = "reviewers-run-nothing-in-containers"
+agents = ["backend-code-reviewer", "spec-reviewer"]
+commands = ["docker compose exec", "docker compose run", "docker exec", "make"]
+reason = "Reviewers run nothing in the containers: a suite may be running beside them."
+
 [session_state]
 # Warn when this project's always-loaded MEMORY.md grows past the budget, in bytes.
 memory_budget = 6144

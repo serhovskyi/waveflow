@@ -28,6 +28,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+TASK_HEADING = re.compile(r"^#+[ \t]+Task[ \t]+\d+")
 FENCE = re.compile(r"^\s*(```|~~~)")
 FILE_ENTRY = re.compile(
     r"^\s*[-*][ \t]+(Create|Modify|Test|Delete|Edit|New|Update|Read)[ \t]*:[ \t]*(.+)$"
@@ -303,9 +304,33 @@ def citations(lines):
     return seen
 
 
+def headings(lines):
+    in_fence = False
+    for i, line in enumerate(lines, 1):
+        if FENCE.match(line):
+            in_fence = not in_fence
+        elif not in_fence and re.match(r"#+[ \t]", line):
+            yield i, len(line) - len(line.lstrip("#")), line.strip()
+
+
+def tail_sections(lines):
+    """Sections below the last task. A task brief is cut from its heading to the next
+    `Task N` heading or the end of the file, so the last implementer gets them too."""
+    level, tail = None, []
+    for line_no, depth, text in headings(lines):
+        if TASK_HEADING.match(text):
+            level, tail = depth, []
+        elif level is not None and depth <= level:
+            tail.append((line_no, text))
+    return tail
+
+
 def probe(plan, tree, created):
     lines = Path(plan).read_text(encoding="utf-8").splitlines()
-    findings = []
+    findings = [
+        ("TAIL", f"{plan}:{line_no} → `{text}` — follows the last task, so its brief takes it")
+        for line_no, text in tail_sections(lines)
+    ]
 
     for verb, pattern, raw, entry_line in file_entries(lines, tree.aliases):
         if pattern is None:
@@ -396,7 +421,7 @@ def main():
     ).stdout.strip()
     tree = Tree(top)
     created = set()
-    hard_kinds = {"MISSING", "COLLISION", "DEAD", "MOVED", "CITE"}
+    hard_kinds = {"MISSING", "COLLISION", "DEAD", "MOVED", "CITE", "TAIL"}
     hard = 0
     for plan in args:
         findings, ok, total = probe(plan, tree, created)

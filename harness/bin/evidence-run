@@ -3,6 +3,7 @@
 # The whole output also goes to <file>.raw.log, which *.log keeps out of git.
 # Inside a git work tree every run opens with the tree it saw: HEAD, HEAD:<path> for each
 # `[evidence] key_paths` entry of harness.toml, and the porcelain of those paths.
+# After the output, `[evidence-run] ran <start> to <end>` dates the run in UTC.
 # EVIDENCE_EXPECT=<python regex> adds `EXPECT=hit <regex> :: <first matching line>` or
 # `EXPECT=miss <regex>` before the EXIT line: whether a planted red failed for its own reason.
 if [ $# -lt 2 ]; then
@@ -22,17 +23,20 @@ fi
 printf '%q ' "$@" | tee -a "$raw" >> "$file"
 echo | tee -a "$raw" >> "$file"
 offset=$(wc -c < "$raw")
+started=$(python3 "$here/evidence_stamp.py") || started=unreadable
 "$@" >> "$raw" 2>&1
 status=$?
+ended=$(python3 "$here/evidence_stamp.py") || ended=unreadable
 if ! python3 "$here/evidence_filter.py" "$raw" "$offset" "$@" >> "$file"; then
   tail -c +"$((offset + 1))" "$raw" >> "$file"
   echo "[evidence-run] the filter failed; the output above is whole" >> "$file"
 fi
+tail="[evidence-run] ran $started to $ended"
 if [ -n "${EVIDENCE_EXPECT:-}" ]; then
   if ! verdict=$(python3 "$here/evidence_expect.py" "$raw" "$offset" "$EVIDENCE_EXPECT"); then
     verdict="EXPECT=error $EVIDENCE_EXPECT :: the expect script failed"
   fi
-  printf '%s\n' "$verdict" | tee -a "$raw" >> "$file"
+  tail+=$'\n'$verdict
 fi
-echo "EXIT=$status" | tee -a "$raw" >> "$file"
+printf '%s\nEXIT=%s\n' "$tail" "$status" | tee -a "$raw" >> "$file"
 exit "$status"

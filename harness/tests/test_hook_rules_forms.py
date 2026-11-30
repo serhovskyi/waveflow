@@ -187,6 +187,16 @@ def test_a_config_entry_of_the_wrong_type_is_dropped_with_a_warning_not_a_crash(
     )
 
 
+def test_an_agent_rule_without_its_commands_is_dropped_with_a_warning(tmp_path):
+    """rule: harness-config-invalid."""
+    env = _config(
+        tmp_path,
+        '[[guard_bash.agent_deny]]\nid = "x"\nreason = "y"\nagents = ["code-reviewer"]\n',
+    )
+    out = run_hook(GUARD_BASH, {"tool_input": {"command": "ls"}}, env)
+    assert warned(out) and "agent_deny[0]" in out["systemMessage"], out
+
+
 def test_a_valid_config_raises_neither_warning(configured):
     """rules: harness-config-unreadable, harness-config-invalid."""
     assert CONFIG and bash("ls") == {}

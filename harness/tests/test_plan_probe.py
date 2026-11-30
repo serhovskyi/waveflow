@@ -80,3 +80,34 @@ def test_a_package_of_any_tracked_package_json_is_not_a_dead_path(repo):
 
     assert result.returncode == 0, result.stdout
     assert "flatpickr" not in result.stdout.split("Evidence, not a verdict")[0]
+
+
+TASKS = "## Constraints\n\n### Task 1: one\n\n#### Notes\n\n### Task 2: two\n"
+
+
+def test_a_section_after_the_last_task_is_named_because_the_last_brief_takes_it(repo):
+    plan = _plan(repo, TASKS + "\n## Link verification\n\n### Plan review\n")
+
+    result = _probe(repo, plan)
+
+    assert result.returncode == 1, result.stdout
+    assert "TAIL      plan.md:9 → `## Link verification`" in result.stdout
+    assert "TAIL      plan.md:11 → `### Plan review`" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "tail",
+    ["", "\n#### Step 1\n", "\n```text\n## Link verification\n```\n"],
+    ids=["nothing", "subheading", "fenced"],
+)
+def test_a_plan_that_ends_with_its_last_task_has_no_tail(repo, tail):
+    result = _probe(repo, _plan(repo, TASKS + tail))
+
+    assert result.returncode == 0, result.stdout
+    assert "TAIL" not in result.stdout
+
+
+def test_a_plan_without_task_headings_has_no_tail(repo):
+    result = _probe(repo, _plan(repo, "# Plan\n\n## Link verification\n"))
+
+    assert result.returncode == 0, result.stdout

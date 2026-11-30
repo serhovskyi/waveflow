@@ -51,6 +51,7 @@ class RepoRules:
         self.host_only_npm = self._mapping(rules, "host_only_npm")
         self.warn_make = self._rules(rules, "warn_make", "targets")
         self.warn_program = self._rules(rules, "warn_program", "programs")
+        self.agent_deny = self._rules(rules, "agent_deny", "agents", "commands")
 
     def _strings(self, rules: dict, key: str, default: tuple) -> list[str]:
         value = rules.get(key, list(default))
@@ -68,7 +69,7 @@ class RepoRules:
         self.problems.append(f'{key} must be a table of program = "what to run instead"')
         return {}
 
-    def _rules(self, rules: dict, key: str, names: str) -> list[dict]:
+    def _rules(self, rules: dict, key: str, *names: str) -> list[dict]:
         value = rules.get(key, [])
         if not isinstance(value, list):
             self.problems.append(f"{key} must be an array of tables")
@@ -79,12 +80,16 @@ class RepoRules:
                 isinstance(rule, dict)
                 and isinstance(rule.get("id"), str)
                 and isinstance(rule.get("reason"), str)
-                and isinstance(rule.get(names), list)
-                and all(isinstance(n, str) for n in rule[names])
+                and all(
+                    isinstance(rule.get(name), list) and all(isinstance(n, str) for n in rule[name])
+                    for name in names
+                )
             ):
                 kept.append(rule)
             else:
-                self.problems.append(f"{key}[{i}] needs string id, string reason, list {names}")
+                self.problems.append(
+                    f"{key}[{i}] needs string id, string reason, list " + ", list ".join(names)
+                )
         return kept
 
 
@@ -514,6 +519,22 @@ def check_make_targets(argv: list[str]) -> None:
             decide("warn", rule["id"], rule["reason"].replace("{target}", argv[1]))
 
 
+def runs(argv: list[str], command: str) -> bool:
+    """`docker compose -f x.yml exec api …` runs `docker compose exec`: the program is the
+    first word, and the rest follow it in order with options and their values between."""
+    program, *rest = command.split() or [""]
+    words = iter(argv[1:])
+    return os.path.basename(argv[0]) == program and all(word in words for word in rest)
+
+
+def check_agent(agent: str, argv: list[str]) -> None:
+    """A plugin's agent arrives as `plugin:name`; the config names it without the plugin."""
+    name = agent.rpartition(":")[2]
+    for rule in RULES.agent_deny:
+        if name in rule["agents"] and any(runs(argv, command) for command in rule["commands"]):
+            decide("deny", rule["id"], rule["reason"])
+
+
 def check_host_only(argv: list[str]) -> None:
     """Judged on this segment alone: a marker in another segment proves nothing about
     this one, and `make up && pytest …` once ran pytest on the host that way."""
@@ -634,6 +655,7 @@ def judge(payload: dict) -> None:
     RULES = RepoRules(config)
     check_config(error)
 
+    agent = payload.get("agent_type")
     code = strip_heredocs(command)
     for argv in (cmd for seg in segments(command) for cmd in unwrapped(head(seg))):
         if not argv:
@@ -642,6 +664,8 @@ def judge(payload: dict) -> None:
             check_git(argv)
         check_make_targets(argv)
         check_host_only(argv)
+        if isinstance(agent, str):
+            check_agent(agent, argv)
         check_publish(argv)
         check_blind_gates(code, argv)
 

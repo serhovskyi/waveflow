@@ -53,7 +53,8 @@ def _rule_ids() -> list[str]:
 
 def _configured_rule_ids() -> set[str]:
     rules = tomllib.loads(CONFIG)["guard_bash"]
-    return {rule["id"] for key in ("warn_make", "warn_program") for rule in rules[key]}
+    keys = ("warn_make", "warn_program", "agent_deny")
+    return {rule["id"] for key in keys for rule in rules[key]}
 
 
 def _witnessed_rule_ids() -> set[str]:
@@ -154,8 +155,8 @@ def test_the_refusals_are_still_refusals():
     decisions = [
         call.args[0].value for call in _decide_calls() if isinstance(call.args[0], ast.Constant)
     ]
-    assert decisions.count("deny") == 19, (
-        f"guard_bash.py now makes {decisions.count('deny')} refusals, not 19. Adding one "
+    assert decisions.count("deny") == 20, (
+        f"guard_bash.py now makes {decisions.count('deny')} refusals, not 20. Adding one "
         "needs the owner's call (D4); losing one is a guard that stopped guarding."
     )
     assert set(decisions) == {"deny", "warn"}, sorted(set(decisions))

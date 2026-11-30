@@ -106,6 +106,7 @@ Read the grades — they mean different things:
 | `DEAD` | path gone, its directory gone too | same, and the plan's mental model of the tree is older than you thought |
 | `MISSING` | a `Modify:`/`Delete:` target is absent | usually real; sometimes an earlier task moves it in prose instead of declaring `Create:` |
 | `COLLISION` | a `Create:` target already exists | the link may have partly run already |
+| `TAIL` | a section stands below the last task | the last task's brief is cut to the end of the file and takes it: link-level sections (verification, review record) go above Task 1 |
 | `NEW?` | absent, but its directory is live | normally a file the plan creates — informational |
 
 Exit 1 means *something needs a look*, not *the plan is broken*.
@@ -240,6 +241,14 @@ wave while running nothing:
   files it checked (a type checker's "N source files", a linter's file total) moves with every
   `Create:` inside its scope, support modules and test helpers included. One wave missed that
   forecast by one in two links, each time on a new helper module.
+- **Every forecast row names two records, its before and its after.** A row that cannot name
+  both is removed. In one link an auditor could not prove a row, because its before figure
+  stood only in the plan.
+- **A changed rule is searched for by its subject, not by its old words.** For each rule a plan
+  changes (a limit, a default, a step, a cost), search the decision records and rule documents
+  for its subject, and read each one that mentions it. The findings list them, or say `none`:
+  `<rule> → <document> — the plan changes it | the plan must change it | it still holds`. One
+  review found no copy of a changed rule, while a decision record still stated it in other words.
 - **Profile § Prep checks**, each one, against every plan.
 - **A close task's diff range starts at the link base, not the wave base.** A range from the
   wave base reads every earlier link's commits as this link's.

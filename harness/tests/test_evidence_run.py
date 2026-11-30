@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 from collections import Counter
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,8 @@ NOTE = re.compile(
     r"^\[evidence-run\] dropped (?P<dropped>\d+) of (?P<total>\d+) output lines as runner "
     r"noise; full output: (?P<raw>\S+)$"
 )
+STAMP = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"
+RAN = re.compile(rf"^\[evidence-run\] ran (?P<start>{STAMP}) to (?P<end>{STAMP})$")
 PYTEST_ARGV = ("compose", "exec", "-T", "backend", "pytest", "--no-cov", "-q", "-m", "pg")
 VITEST_ARGV = ("compose", "exec", "-T", "frontend", "npx", "vitest", "run", "--project", "dom")
 ALEMBIC_ARGV = ("compose", "exec", "-T", "backend", "alembic")
@@ -78,7 +81,12 @@ class Recording:
 
     @property
     def body(self) -> list[str]:
-        return [line for line in self.lines[1:-1] if not NOTE.match(line)]
+        return [line for line in self.lines[1:-1] if not NOTE.match(line) and not RAN.match(line)]
+
+    @property
+    def recorded(self) -> bytes:
+        after_command_line = self.evidence.read_bytes().split(b"\n", 1)[1]
+        return after_command_line.rsplit(b"[evidence-run] ran ", 1)[0]
 
     @property
     def notes(self) -> list[re.Match[str]]:
@@ -224,8 +232,7 @@ def test_a_vitest_stdout_dump_is_what_the_test_printed_and_stays(tmp_path):
 def test_a_git_diff_reaches_the_evidence_byte_for_byte_without_a_note(tmp_path):
     run = Recording(tmp_path, "git-diff-trim.txt", "git", "diff", "HEAD~1", "HEAD")
 
-    recorded = run.evidence.read_bytes().split(b"\n", 1)[1].rsplit(b"EXIT=0\n", 1)[0]
-    assert recorded == run.fixture
+    assert run.recorded == run.fixture
     assert run.notes == []
 
 
@@ -266,7 +273,8 @@ def test_a_filter_that_fails_leaves_the_whole_output_and_the_runner_exit_code(tm
     )
 
     after_command_line = run.evidence.read_bytes().split(b"\n", 1)[1]
-    assert after_command_line == run.fixture + FILTER_FAILED + b"EXIT=1\n"
+    undated = b"[evidence-run] ran unreadable to unreadable\n"
+    assert after_command_line == run.fixture + FILTER_FAILED + undated + b"EXIT=1\n"
     assert run.result.returncode == 1
 
 
@@ -517,8 +525,7 @@ def test_a_configured_runner_is_filtered_as_runner_output(tmp_path, configured):
 def test_a_configured_runner_is_verbatim_without_a_config(tmp_path):
     run = Recording(tmp_path, "git-diff-trim.txt", "make", "check-api")
 
-    recorded = run.evidence.read_bytes().split(b"\n", 1)[1].rsplit(b"EXIT=0\n", 1)[0]
-    assert recorded == run.fixture
+    assert run.recorded == run.fixture
     assert run.notes == []
 
 
@@ -701,3 +708,42 @@ def test_a_key_path_over_the_whole_tree_leaves_the_evidence_file_out_of_its_own_
     assert lines[0].endswith(f" HEAD:./={_git(shop_repo, 'rev-parse', 'HEAD^{tree}')}")
     porcelain = [line for line in lines if line.startswith("[evidence-run] porcelain")]
     assert porcelain == ["[evidence-run] porcelain clean", "[evidence-run] porcelain  M README.md"]
+
+
+def _utc(stamp: str) -> datetime:
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def test_a_run_dates_its_start_and_end_after_its_output(tmp_path):
+    evidence = tmp_path / "t1-gate.txt"
+    before = datetime.now(UTC) - timedelta(milliseconds=1)
+
+    subprocess.run(
+        ["bash", str(EVIDENCE_RUN), str(evidence), "sleep", "0.3"],
+        timeout=SUBPROCESS_HANG_BUDGET_SECONDS,
+        check=True,
+    )
+
+    after = datetime.now(UTC)
+    lines = evidence.read_text(encoding="utf-8").splitlines()
+    ran = RAN.match(lines[-2])
+    assert ran, lines
+    start, end = _utc(ran["start"]), _utc(ran["end"])
+    assert before <= start and end <= after
+    assert end - start >= timedelta(milliseconds=290)
+    assert lines[-1] == "EXIT=0"
+    assert lines[-2] in (tmp_path / "t1-gate.txt.raw.log").read_text(encoding="utf-8")
+
+
+def test_each_run_in_one_file_has_its_own_dates(tmp_path):
+    evidence = tmp_path / "t1-gate.txt"
+    for _ in range(2):
+        subprocess.run(
+            ["bash", str(EVIDENCE_RUN), str(evidence), "true"],
+            timeout=SUBPROCESS_HANG_BUDGET_SECONDS,
+            check=True,
+        )
+
+    lines = evidence.read_text(encoding="utf-8").splitlines()
+    first, second = (m for line in lines if (m := RAN.match(line)))
+    assert _utc(first["end"]) <= _utc(second["start"])
