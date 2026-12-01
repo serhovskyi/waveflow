@@ -673,6 +673,44 @@ def test_without_key_paths_the_porcelain_is_the_whole_tree_but_the_evidence_itse
     assert porcelain == ["[evidence-run] porcelain ?? api/refunds.py"]
 
 
+def test_a_run_that_left_the_tree_alone_says_so_after_its_dates(
+    shop_repo, monkeypatch, tmp_path_factory
+):
+    _keyed(monkeypatch, tmp_path_factory, KEY_CONFIG)
+
+    lines = _run_in(shop_repo, "true")
+
+    assert RAN.match(lines[-3])
+    assert lines[-2:] == ["[evidence-run] after tree unchanged", "EXIT=0"]
+    raw = (shop_repo / "evidence" / "t1-gate.txt.raw.log").read_text(encoding="utf-8")
+    assert raw.splitlines()[-3:] == lines[-3:]
+
+
+def test_a_tree_that_changed_during_the_run_is_keyed_again_after_it(
+    shop_repo, monkeypatch, tmp_path_factory
+):
+    _keyed(monkeypatch, tmp_path_factory, KEY_CONFIG)
+
+    lines = _run_in(shop_repo, "sh", "-c", "echo TOTAL = 3 > api/orders.py")
+
+    assert lines[1] == "[evidence-run] porcelain clean"
+    after = lines[0].replace("[evidence-run] tree", "[evidence-run] after tree", 1)
+    assert lines[-3:] == [after, "[evidence-run] after porcelain  M api/orders.py", "EXIT=0"]
+
+
+def test_outside_a_work_tree_there_is_no_tree_after_a_run(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("key", "[evidence-run] tree HEAD=inherited")
+
+    subprocess.run(
+        ["bash", str(EVIDENCE_RUN), "t1-gate.txt", "true"],
+        timeout=SUBPROCESS_HANG_BUDGET_SECONDS,
+        check=True,
+    )
+
+    assert "after" not in (tmp_path / "t1-gate.txt").read_text(encoding="utf-8")
+
+
 def test_a_key_path_absent_at_head_reads_missing_not_a_stale_object(
     shop_repo, monkeypatch, tmp_path_factory
 ):

@@ -1,0 +1,10 @@
+#!/bin/bash
+# Usage: evidence-check reds | run | files | built | sample  (each with --help)
+# 0: every check held. 1: a violation was found. 2: the check could not run, which says
+# nothing about the records. Any other code is also "could not run".
+python3 "$(dirname "$(readlink -f "$0")")/run_checked.py" evidence_check "$@"
+case $? in
+  10) exit 0 ;;
+  11) exit 1 ;;
+  *) exit 2 ;;
+esac
