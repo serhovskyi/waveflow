@@ -56,7 +56,7 @@ Suite at close: <n> tests / <n> files / <n> failed. Δ <±n> against a forecast 
 
 | predicate | holds now? | how to check |
 |---|---|---|
-| link <id> is in `main` | <yes/no> | `git merge-base --is-ancestor <branch> main` |
+| link <id> is in `main` | <yes/no> | `git merge-base --is-ancestor <branch> main`; when links commit on `main` in place: its registry row says `closed`, which happens after the close's last commit, so write that instead of yes or no |
 | <link-specific> | <yes/no> | <command> |
 
 <If a predicate does not hold: say exactly what must happen first, and by whom.>

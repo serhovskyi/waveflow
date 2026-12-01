@@ -12,8 +12,8 @@ review.
 
 **You do not edit files under the link's plan. Not product code, not test code, not a
 spec, not an import, not a name, not a comment.** The only files you write are the ledger,
-its `records.list`, the registry, the reports this skill names, and evidence files through the
-evidence runner. There is no size below which this stops
+its `records.list`, the registry, the reports this skill names, the migration hold, and evidence
+files through the evidence runner. There is no size below which this stops
 applying, and no file type it excludes: a "one-line fix in a test" is a change that ships
 without review, in a repo whose gates live in test files.
 
@@ -28,6 +28,10 @@ through its own link and re-dispatches work it already did.
 
 Not for preparing a wave (`wave-prep`) and not for closing one (`wave-close`).
 
+`references/reasons.md` holds the failures behind some rules here, by section. No step needs it:
+read it only before you change a rule or when the owner asks why one exists. **A rule without
+its reason next to it is still a rule.**
+
 ## The repo profile
 
 This skill names no toolchain. The repo's suite commands, generated mirrors, reviewer
@@ -40,6 +44,22 @@ The **evidence runner** is profile § Evidence tooling: a command that records a
 line, its output and an `EXIT=` printed by the shell that ran it into one evidence file. A
 repo without one writes the command into the file, then runs
 `<cmd> >> <file> 2>&1; echo "EXIT=$?" >> <file>`.
+
+**The link branch** is the start prompt's `**Branch:**`. When the WAVE's repo adaptations say that
+links commit **on `main` in place**, the link branch is `main`, and nobody creates or switches a
+branch. Two things differ there:
+
+- The previous link is done when its registry row says `closed`, and its relay is committed. That
+  replaces the `merge-base` check, which any commit on `main` passes.
+- A commit that the ledger does not record is still a stop. Ask the owner whether the link may go on over it,
+  and write `foreign <sha>` with the answer into the ledger; preflight accepts only those. Compare
+  `git log --oneline <link base>..HEAD` with the ledger before each task base, before every review
+  package (fix rounds and the whole-link review too) and before the final audit: a commit can land
+  between two tasks. Tell the owner when a foreign commit touches a file that
+  `"$WP/scripts/plan-extract" <plan>` lists (`WP` is `wave-prep`'s directory). Every reviewer and
+  auditor whose range has a foreign commit gets its sha, with one line: it is not this link's work,
+  and how the link's code works with it is still reviewed. No fix round edits its code without the
+  owner's word.
 
 ## Preflight — every predicate, before the first dispatch
 
@@ -55,12 +75,15 @@ git merge-base --is-ancestor <prev-branch> main     # previous link is in main
 OpenAPI client, a lockfile, a schema dump). Every `lint`, `test` and `type-check` can
 silently rewrite one, so a dirty mirror turns an unrelated command into an unexplained diff.
 
-`<link base>` is `git rev-parse HEAD` at the moment the link branch is created — the
-controller creates the ledger then and writes that sha as its first line. At a fresh
+`<link base>` is `git rev-parse HEAD` at the moment the link branch is created, or
+at the link's start when that branch is `main` — the controller creates the ledger then and writes that sha as its first line. At a fresh
 start the range is empty; when picking up a session that died mid-link it holds that
 session's commits, and every one must appear in the ledger. Where sessions share a tree and
 commit as the same git user, the ledger — not the author field — is what tells a foreign
 commit from yours.
+
+When the profile names a migration hold, compare its file with the ledger or the relay, by the
+rules under "Before an irreversible step".
 
 Then the link's own predicates from its start prompt. They come before the baseline, which
 writes into `$R`.
@@ -123,12 +146,6 @@ too, so that its overlaps are checked. Every suite the link needs still has one 
 **from this link** whose inputs equal those of the link's final code. A baseline that this link ran counts while its inputs still
 equal those; one taken from the previous close never does.
 
-One link ran the same web suite twice and the same lint suite eleven times, all on one tree.
-The environment and the date are inputs because the tree does not show them: installed
-packages can come from a mount and not from the image, and some tests read the clock. A path
-list is only as good as what the tests open: one suite's key named its own layer, while its
-tests also read another layer's files, the deployment files and a CI workflow.
-
 ## Series, the lock and other sessions
 
 **Never message another session, list the sessions or read their logs.** Files, `git status`,
@@ -161,9 +178,6 @@ too: never take it a second time.
 The lock binds only sessions that look at it. It does not stop a write to a shared database, so
 **a write pause, or a migration of a shared database, needs the owner's word each time**, just
 before it starts.
-
-In one link the controller sent 33 messages to two idle sessions, which never conflicted with
-it, while a session started later would have known of nothing.
 
 ## Permissions in the start prompt
 
@@ -219,6 +233,29 @@ is down. When a migration is pending, only the owner's order allows the start. T
 check runs before the stack is stopped. Implementers learn of such a service only from the reply
 contract, so its line goes into every dispatch.
 
+**A migration hold** (profile § Run notes, when the repo has one) is a second guard. The rule
+above binds you with a hold too.
+
+- **Make it before any dispatch, a fix round included, that may add or change a migration file.**
+  The start prompt's `**Migration tasks:**` names those tasks. If this link's hold is not there, run
+  the profile's check that a hold works, and make it with the profile's command. Its text is the
+  link and the UTC time. When a migration file turns up that nobody planned, make the hold at once.
+  Record the check, and write each making, with the hold's exact text, and each removal into the ledger.
+- **The check fails:** the hold protects nothing yet. Make it anyway, tell the owner in one line, and
+  go on under the rule above. Do not rebuild or restart anything for it.
+- **A hold is this link's only when the file's text is exactly the last one in the ledger that was
+  made and not removed.** Any other hold is someone else's: stop and ask the owner. Never remove
+  it, and never apply a migration past it with a command that does not read it. If this link's
+  hold is gone while its migration is pending, start nothing, make it again and tell the owner.
+- **The owner's word for a migration step covers the removal of this link's hold**, just before
+  the step. First record, with the profile's
+  command that lists them, that the pending migrations are exactly the ones the owner named: the
+  hold's end frees every pending migration, not only yours. If another one is pending, keep the hold and ask. Then compare the
+  hold's text, remove the hold and apply. If the step stops before that, or the link still has a
+  migration file that is not applied, make the hold again. Any other removal needs its own word.
+- When a relay hands over a hold, its text goes into this link's new ledger, and the hold is then
+  this link's.
+
 **A migration that is frozen in the middle of a link** cannot wait for the whole-link review,
 and nothing can be fixed in it later. Before it is applied, its own review and audit are closed,
 its task's set is green at `HEAD`, and one more review has run, all on opus, over everything
@@ -228,11 +265,6 @@ each the plan's path too, with one more question: *does any later task of this p
 different schema?* Findings are fixed and reviewed again, and their reds are repeated **and
 audited**, before the migration is applied. After that its file does not change: a later finding becomes a new
 migration, and that is the owner's decision. The whole-link review still covers the whole link.
-
-Both halves come from real links. In one, the code review found two gaps in the tests after all
-nine verification runs, and all nine ran again. In another, the irreversible scenarios ran
-before either whole-link review had started. In a third, a schema review found a hole in a
-trigger after its migration was already on the shared database.
 
 ## The per-task loop
 
@@ -256,11 +288,6 @@ For each task, in order, one at a time:
    auditors alike. Any exit but 0 is a stop until the table is fixed, never "no gate rows":
    a row that names no task reaches nobody.
 
-   The rows are in the prompt because `task-brief` extracts only the task's own section: one
-   implementer finished a task with none of its three plants run, and the task cost a resume to
-   plant them. They have one source because two copies drift: one wave corrected eleven red
-   texts in two documents, and another kept a false one.
-
    The reply contract is fixed text, because no brief carries it: the lines below,
    verbatim, with profile § Reply contract inserted where marked, also verbatim, and every placeholder
    filled in: `<$R>` is the absolute path of the link prompt's `$R`.
@@ -281,7 +308,7 @@ For each task, in order, one at a time:
    <when the profile names a lock> Before a full suite, a plant (in the tree or in a copy), a `base` red or a control that runs tests, a series of these, or anything that measures through a running server or the shared database: `<lock> acquire --reason '<task and what runs>' --scope '<what it uses>'`. `<lock> release` after the last run, and also when a run fails or the busy check stops you. <when the controller holds it> The controller holds the lock: do not take or release it.
    <when the profile names a busy check> Before **each** suite, plant, `base` red and test-running control, the busy check is the first run in its record: `<evidence runner> <file> <busy check>`. In a suite's record it comes before the environment command; for a plant it goes into `<red>-diff.txt`, before you change the file. No other control runs during a suite.
    <when profile § Run notes names a service that applies migrations when it starts; in every dispatch, whatever the task> Never start, restart or recreate <service>, not even through <the commands that do it>. If a step needs it, stop and report it: the controller does it.
-   Never apply a migration to a shared database, by starting a service or by a command, not even in that migration's own step: stop before it and report, and the controller resumes you after the owner's word.
+   Never apply a migration to a shared database, by starting a service or by a command, not even in that migration's own step: stop before it and report, and the controller resumes you after the owner's word. Never make or remove a migration hold.
    Any exit but 0 from the lock or the busy check is a stop: report it. Never break or delete a lock, and never contact another session.
    Your commits carry code and tests only. Every evidence file goes into `<$R>`, which is gitignored, and you commit none of them; this overrides any step of the brief that saves evidence elsewhere or commits it. Every file name, `<red>` included, starts with `t<n>-`, your task number, unless the brief runs the link verification: its suite records are `link-<suite>.txt`, and no other record's name starts with `base-`, `link-` or `close-`, except an environment record that ends in `-env`. The evidence runner appends, so a run never writes to a file that another run or task made: a repeated run gets a new name.
    Every `EXIT=` you report or record is printed by the shell that ran the command (the evidence runner, or `; echo "EXIT=$?"` on the runner itself, never after a pipe); never type one, and a run without one is run again.
@@ -289,66 +316,12 @@ For each task, in order, one at a time:
    Reply with exactly four lines: status · commits · tests (one line, Δ) · caveats.
    ```
 
-   The lint line exists because an implementer's "lint clean" is a claim, not a reading:
-   formatting warnings rode four commits of one link until a later task's full lint went
-   red, and in another wave a report called its files clean while the formatter check was
-   red on them — the task review and the audit both passed it. Through the evidence runner
-   the command and its exit are in the file, and the controller reads them rather than the
-   claim.
-
-   The after-the-commit half exists because a run made before the commit is keyed to a
-   tree the commit does not name yet: in one link the audits of four tasks came back
-   incomplete on exactly those lint runs, and the controller re-ran each on the committed
-   bytes before the task could close.
-
-   The planted-red line exists because the rule lived only in the WAVE: one link shipped 23
-   evidence files whose mutation was described in prose, and the auditor had to read each
-   red's cause back from its failure text. Every close round whose brief carried the form
-   produced the diff. Two implementers planted before committing and recorded an empty or
-   implementation-mixed mutation diff; the ones that committed first did not.
-
-   The expect half exists because a red's cause was read back from its log by the auditor,
-   and four planted reds of one wave failed on something else — a missing revision, a missing
-   relation, a constructor — each found only by the audit and each costing a round.
-   `wave-harness`'s `evidence-run` prints `EXPECT=hit|miss` against the row's text; another
-   runner leaves the cause to be read from the log.
-
-   The base-side line exists because implementers recorded only the after side of a Δ:
-   in one link two per-task audits came back incomplete for want of per-module base counts
-   and a mutation-restore proof, and the controller ran them after the fact, on a tree that
-   had already moved. A base count cannot be re-measured once the task's commit lands.
-
-   The code-only line exists because evidence was landing one file per commit, from the
-   implementer and the controller in turn: one link closed with 29 commits, 17 of them
-   evidence. Every one of those commits is a ledger row and a `git log <base>..HEAD` line
-   the controller reads back. One commit per task still put every record into git, and the
-   evidence outgrew the code. Records are local now, and only the controller commits under
-   the evidence directory (WAVE rule 5).
-
-   The plain-`cp` half exists because `cp -p` brings back a file's old mtime, and a server
-   that reloads on a newer mtime keeps running the plant. `cmp` and `git diff` still read
-   clean, and the server still answers.
-
-   The exit line exists because a close record once carried an `EXIT=0` typed by hand
-   beside a suite log with no exit at all, and because `git diff --stat` exits 0 on a
-   difference: the restore check proved nothing until `--exit-code`.
-
-   The every-line line exists because the exit line was obeyed to the letter and missed: an
-   implementer ran its plants without the tree header, then prepended the header by hand and
-   typed an `EXIT=0` under it in six files. The per-task audit caught it; a header the runner
-   did not write proves nothing about the tree the run saw. `wave-harness`'s `evidence-run`
-   now writes that header itself — `HEAD`, `HEAD:<path>` per `[evidence] key_paths`, and
-   their porcelain — on every run, because a header the dispatch asked for was still
-   missing from the first audit of three tasks running.
-
    A full suite log is never committed: git gets its tree key (WAVE rule 5), the summary lines
    profile § Suites names and the runner's `EXIT=`. One full log reached 85 MB.
 
-   An implementer that backgrounded its suite once ended with no hand-back and no commit;
-   another found a shared tree on a neighbouring session's branch and switched it back,
-   moving that session's work under it. **Implementers never switch branches.** The
-   controller switches only where a step of these skills says so — the link branch at
-   start, `main` at the `wave-close` merge.
+   **Implementers never switch branches.** The controller switches only where a step of these
+   skills says so — the link branch at start, `main` at the `wave-close` merge — and never when
+   the link branch is `main`.
 
    **You do not open the plan to write a dispatch.** A task that looks subtle is subtle in
    its own text, and the brief is that text — restating it in the prompt means the
@@ -368,6 +341,10 @@ For each task, in order, one at a time:
    `<task base>` is the sha written into the ledger in step 2 — the same sha step 4 passes
    to `review-package` as `<base>`.
 
+   When they match, write those shas into the ledger at once as this task's, before the review.
+   After each fix round, check its own commits the same way, from the head before it, and write
+   them too.
+
    A commit the reply does not name is foreign — another session committed on the shared
    tree mid-task. It is a stop, not a note: it rides into the review package and the merge
    unless someone decides otherwise. Ask the owner whether it stays on the branch.
@@ -375,7 +352,8 @@ For each task, in order, one at a time:
    layer the task touched**, using the wave's reviewer roster (`WAVE.md` § Reviewers) —
    one code-reviewer per layer, and **both** for a vertical task: same diff file, two
    lenses. The prompt carries the brief path, the report path, the diff path and the
-   task's gate rows. Nothing else: the persona lives in the agent, not in your prompt.
+   task's gate rows, and the foreign-commit lines when there are any. Nothing else: the persona
+   lives in the agent, not in your prompt.
 
    Reviewer seats are read-only, so a dispatch never names a file for the reviewer to
    write. The verdict comes back as the reply; the controller saves it as
@@ -427,17 +405,6 @@ For each task, in order, one at a time:
    the model that gave it, as `task-<n>-audit.md` next to the ledger. A task that claims no gate
    gets no audit.
 
-   The mechanical check comes first because a script finds a missing record in seconds, while an
-   auditor needs a round. One link's controller also took a script's crash (exit 1) for the
-   difference its control had to find, and only the final audit saw it. Report limits exist
-   because one link had its report edited and then audited again for four sentences that nothing
-   rested on. The records come before the audit because audits dispatched earlier came back
-   INCOMPLETE for those records alone, in one link on three tasks of six.
-
-   The per-task audit exists because the final audits of two consecutive links returned
-   EVIDENCE INCOMPLETE and cost close rounds. Run per task in the next two, it returned
-   INCOMPLETE four times, each filled before the next task began; the final audit still
-   found one row.
 6. **You check that every required record exists; you do not repeat the ones that count.**
    List them yourself, never from the report: profile § Suites' per-task set, applied to
    `git diff --name-only <task base>..<head>`, with the exact commands. Check each record with
@@ -454,15 +421,6 @@ For each task, in order, one at a time:
    multi-file test run goes in the suite's own order. The per-task audit reads a task's Δ from
    the collection count of the files it touched; the suite totals are proven by the link's one
    full run.
-
-   An implementer's record counts only after this check, because "lint clean" was once a claim,
-   not a reading, and one implementer typed headers and exit codes into six records by hand.
-   The check compares each record with its raw log, its commit, its tree and its command. The
-   controller used to repeat the same runs on the same trees at every task head. Full suites
-   are not in the set because one controller once ran all of them at each task head: the first
-   task and a half of a link took 53 minutes. With the set, the next tasks took about 16 minutes
-   each instead of 26. One known cost: a test that fails only after another one stays hidden
-   when the files always run in the suite's order.
 
    Once the audit holds (or the review approves, for a task with no gate), write the ledger and
    print the status line. The task's records stay in `$R`, and nothing is committed for them
@@ -548,9 +506,6 @@ through steps 1 and 2**: its diff is
 reviewed, and each suite whose inputs it moved runs again. Only `docs(evidence)` commits are
 exempt. A record of the harness-style suite whose key is the whole tree is made last.
 
-The two reviews used to come after the verification task: see "Before an irreversible step" for
-what that cost.
-
 **The evidence audit** goes to the wave's evidence auditor (`WAVE.md` § Reviewers; a
 `gate-evidence-auditor` agent is the reference implementation, and a repo without one must
 supply the role before trusting this stage). Did each gate this link claims to have moved
@@ -568,11 +523,6 @@ prove read-only comes back UNPROVEN with the command, and running that command i
    model that gave it, this link's gate rows (`gate-rows … --link <link>`), the link's commit
    range and `$R` — **not** the review-package diff. Its agent file says what it reads in full and what it samples. A repo
    without the tool has the auditor read everything.
-
-One final audit read sixty planted diffs again that had already been audited, and found its one
-gap in the task that had no audit. Elsewhere final audits did find gaps under a per-task HOLDS:
-gates that never went red, reds that a later commit had made stale, and one red standing for six
-cases. The auditor's list of what it reads in full comes from those.
 
 **The files for git.** Once the evidence audit holds on the final records and nothing is left to
 fix, build them as WAVE rule 5 says. Take the record names from `evidence-check files`, and then:
@@ -618,7 +568,8 @@ auditor agent, and is not to be copied back here.
 
 ## When the link cannot finish
 
-Release the lock if this session holds it. Commit no evidence: the records stay in `$R`, and the
+Release the lock if this session holds it. Keep this link's migration hold, and name it in the
+ledger. Commit no evidence: the records stay in `$R`, and the
 next session continues with them. Record
 in the ledger where it stopped, what is committed, where `$R` is, and what the next session
 needs.

@@ -240,7 +240,8 @@ baseline method and the gates lens live there. This file adds only what is speci
 this link.
 
 **Plan:** `docs/superpowers/plans/<wave>-<id>.md` (<n> tasks, counted)
-**Branch:** `<branch>` from a fresh `main`
+**Branch:** <`<branch>` from a fresh `main`, or `main` in place when profile § Adaptations says so>
+**Migration tasks:** <every task that may add or change a migration file, or "none">
 **Relay from the previous link:** `docs/superpowers/plans/<wave>-HANDOFF-<id>.md`
 **Ledger:** `.superpowers/sdd/<wave>-<id>/progress.md`, with `records.list` beside it
 **Local records (`$R`):** `.superpowers/sdd/<wave>/evidence-<id>`
@@ -251,7 +252,7 @@ this link.
 
 | predicate | how to check |
 |---|---|
-| previous link is in `main` | `git merge-base --is-ancestor <prev branch> main` |
+| previous link is in `main` | `git merge-base --is-ancestor <prev branch> main`; when links commit on `main` in place: its registry row says `closed`, and `git log -1 --format=%h -- <this link's relay>` prints a commit |
 | tree clean | `git status --porcelain` empty |
 | `$R` is ignored and empty (a resumed session keeps its records) | `git check-ignore -q "$R/x"` and `git check-ignore -q "$E/x.raw.log"` exit 0 (the second only when the runner keeps a full log); `ls -A "$R"` lists no file, and a missing directory is empty. Check it before the baseline |
 | generated mirrors unmodified | `git status --porcelain <mirrors from WAVE.md>` empty |

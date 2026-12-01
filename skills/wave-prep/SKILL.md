@@ -164,8 +164,8 @@ for two commits.
 
 **EXTERNAL FIXTURES:** a task that writes a fixture of an external format (a provider
 dump, an export file, a third-party payload) runs after the real artifact is in hand. A hand-written fixture encodes what its author expected the
-format to be: one wave's fixtures were green while the real FDC dump aborted the ETL twice
-— 33 amountless rows for unknown nutrients, 10 negative carbs-by-difference. **Every `no` is
+format to be: one wave's fixtures were green while the real file stopped the import twice, on
+kinds of rows that no fixture had. **Every `no` is
 an owner question** — obtain the artifact, or accept the fixture knowingly — asked before the
 link starts and written into that link prompt's "Open owner decisions" with the answer.
 

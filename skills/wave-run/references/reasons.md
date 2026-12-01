@@ -1,0 +1,120 @@
+# Why the `wave-run` rules exist
+
+The failures behind the rules of `SKILL.md`, by section. It holds no rules: those are all in
+`SKILL.md`. Read it before you change one, so that a fix for one failure does not bring back another.
+Under "The per-task loop", a "line" or a "half" is one of the reply contract.
+
+## When a suite need not run again
+
+One link ran the same web suite twice and the same lint suite eleven times, all on one tree.
+The environment and the date are inputs because the tree does not show them: installed
+packages can come from a mount and not from the image, and some tests read the clock. A path
+list is only as good as what the tests open: one suite's key named its own layer, while its
+tests also read another layer's files, the deployment files and a CI workflow.
+
+## Series, the lock and other sessions
+
+In one link the controller sent 33 messages to two idle sessions, which never conflicted with
+it, while a session started later would have known of nothing.
+
+## Before an irreversible step
+
+The order of reviews, suites and steps, and the review before a frozen migration, come from real
+links. In one, the code review found two gaps in the tests after all
+nine verification runs, and all nine ran again. In another, the irreversible scenarios ran
+before either whole-link review had started. In a third, a schema review found a hole in a
+trigger after its migration was already on the shared database.
+
+## The per-task loop
+
+The rows are in the prompt because `task-brief` extracts only the task's own section: one
+implementer finished a task with none of its three plants run, and the task cost a resume to
+plant them. They have one source because two copies drift: one wave corrected eleven red
+texts in two documents, and another kept a false one.
+
+The lint line exists because an implementer's "lint clean" is a claim, not a reading:
+formatting warnings rode four commits of one link until a later task's full lint went
+red, and in another wave a report called its files clean while the formatter check was
+red on them — the task review and the audit both passed it. Through the evidence runner
+the command and its exit are in the file, and the controller reads them rather than the
+claim.
+
+The after-the-commit half exists because a run made before the commit is keyed to a
+tree the commit does not name yet: in one link the audits of four tasks came back
+incomplete on exactly those lint runs, and the controller re-ran each on the committed
+bytes before the task could close.
+
+The planted-red line exists because the rule lived only in the WAVE: one link shipped 23
+evidence files whose mutation was described in prose, and the auditor had to read each
+red's cause back from its failure text. Every close round whose brief carried the form
+produced the diff. Two implementers planted before committing and recorded an empty or
+implementation-mixed mutation diff; the ones that committed first did not.
+
+The expect half exists because a red's cause was read back from its log by the auditor,
+and four planted reds of one wave failed on something else — a missing revision, a missing
+relation, a constructor — each found only by the audit and each costing a round.
+`wave-harness`'s `evidence-run` prints `EXPECT=hit|miss` against the row's text; another
+runner leaves the cause to be read from the log.
+
+The base-side line exists because implementers recorded only the after side of a Δ:
+in one link two per-task audits came back incomplete for want of per-module base counts
+and a mutation-restore proof, and the controller ran them after the fact, on a tree that
+had already moved. A base count cannot be re-measured once the task's commit lands.
+
+The code-only line exists because evidence was landing one file per commit, from the
+implementer and the controller in turn: one link closed with 29 commits, 17 of them
+evidence. Every one of those commits is a ledger row and a `git log <base>..HEAD` line
+the controller reads back. One commit per task still put every record into git, and the
+evidence outgrew the code. Records are local now, and only the controller commits under
+the evidence directory (WAVE rule 5).
+
+The plain-`cp` half exists because `cp -p` brings back a file's old mtime, and a server
+that reloads on a newer mtime keeps running the plant. `cmp` and `git diff` still read
+clean, and the server still answers.
+
+The exit line exists because a close record once carried an `EXIT=0` typed by hand
+beside a suite log with no exit at all, and because `git diff --stat` exits 0 on a
+difference: the restore check proved nothing until `--exit-code`.
+
+The every-line line exists because the exit line was obeyed to the letter and missed: an
+implementer ran its plants without the tree header, then prepended the header by hand and
+typed an `EXIT=0` under it in six files. The per-task audit caught it; a header the runner
+did not write proves nothing about the tree the run saw. `wave-harness`'s `evidence-run`
+now writes that header itself — `HEAD`, `HEAD:<path>` per `[evidence] key_paths`, and
+their porcelain — on every run, because a header the dispatch asked for was still
+missing from the first audit of three tasks running.
+
+An implementer that backgrounded its suite once ended with no hand-back and no commit;
+another found a shared tree on a neighbouring session's branch and switched it back,
+moving that session's work under it.
+
+The mechanical check comes first because a script finds a missing record in seconds, while an
+auditor needs a round. One link's controller also took a script's crash (exit 1) for the
+difference its control had to find, and only the final audit saw it. Report limits exist
+because one link had its report edited and then audited again for four sentences that nothing
+rested on. The records come before the audit because audits dispatched earlier came back
+INCOMPLETE for those records alone, in one link on three tasks of six.
+
+The per-task audit exists because the final audits of two consecutive links returned
+EVIDENCE INCOMPLETE and cost close rounds. Run per task in the next two, it returned
+INCOMPLETE four times, each filled before the next task began; the final audit still
+found one row.
+
+An implementer's record counts only after `evidence-check run` (step 6), because "lint clean" was once a claim,
+not a reading, and one implementer typed headers and exit codes into six records by hand.
+The check compares each record with its raw log, its commit, its tree and its command. The
+controller used to repeat the same runs on the same trees at every task head. Full suites
+are not in the set because one controller once ran all of them at each task head: the first
+task and a half of a link took 53 minutes. With the set, the next tasks took about 16 minutes
+each instead of 26. One known cost: a test that fails only after another one stays hidden
+when the files always run in the suite's order.
+
+## The end of a link
+
+The two reviews used to come after the verification task: see "Before an irreversible step" for
+what that cost.
+
+One final audit read sixty planted diffs again that had already been audited, and found its one
+gap in the task that had no audit. Elsewhere final audits did find gaps under a per-task HOLDS:
+gates that never went red, reds that a later commit had made stale, and one red standing for six
+cases. The auditor's list of what it reads in full comes from those.

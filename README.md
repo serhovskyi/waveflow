@@ -168,7 +168,7 @@ dispatches, measures and records.
 |---|---|---|
 | **`wave-prep`** | plans exist, `<wave>-WAVE.md` does not | derives link order, counts structure with a script, probes every plan against the live tree, dispatches one ≤60-line digest subagent per plan, writes the wave documents, prints the first link's start block |
 | **`wave-run`** | one link, one fresh session | verifies start predicates, dispatches implementer → reviewer per task with the model named, keeps the ledger, and ends the link in one order: code and spec reviews of the whole link, final suites, irreversible steps, evidence audit |
-| **`wave-close`** | a link's tasks are done | summary from the ledger, four owner questions one at a time, local merge, re-probes the next plan for drift, writes the relay and the next start block |
+| **`wave-close`** | a link's tasks are done | summary from the ledger, up to four owner questions one at a time, a local merge when there is a branch, re-probes the next plan for drift, writes the relay and the next start block |
 
 **Why three and not one:** `wave-close` reads the *ledger*, never the dialogue — so a link can
 be closed from a fresh session when the executing one died, and the owner's decisions are never
@@ -509,7 +509,8 @@ skills/
 │       ├── profile-probe           # repo profile vs. the live tree
 │       └── gate-rows               # one task's or one link's rows of the wave's gate table
 ├── wave-run/
-│   └── SKILL.md
+│   ├── SKILL.md
+│   └── references/reasons.md       # the failures behind some of its rules
 ├── wave-close/
 │   ├── SKILL.md
 │   └── references/templates.md     # link report, relay, post-wave prompt

@@ -99,7 +99,10 @@ line's paragraph ends with its three runs:
 
 <Every service that applies pending migrations when it starts, or "none", with the commands that
 start it, a read-only command that shows whether a migration is pending without starting it, and
-one that works while it is stopped and shows whether the migration files changed since: until a new migration's step, nothing may start it (`wave-run`, "Before an irreversible step").>
+one that works while it is stopped and shows whether the migration files changed since: until a new migration's step, nothing may start it (`wave-run`, "Before an irreversible step").
+When the repo has a migration hold, also the commands that make and remove it, the check that it
+works in what is running now, what it does not stop, and a read-only command that lists every
+pending migration, not only whether there is one.>
 
 <Traps of this stack that make a targeted run read green while running nothing — how a name
 filter is parsed, which flag selects nothing, which output is coloured and breaks a grep.

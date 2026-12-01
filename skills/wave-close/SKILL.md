@@ -7,7 +7,7 @@ description: Use when a link's tasks are done and reviewed but its summary, mino
 
 ## Overview
 
-Closing a link is four decisions and two documents. It reads the **ledger and the
+Closing a link is up to four decisions and two documents. It reads the **ledger and the
 registry**, never the dialogue — so a fresh session can close a link whose executing
 session died, and so the owner's decisions are never asked by a session that is one
 message from a compaction.
@@ -38,7 +38,7 @@ has none. Without it, go back to `wave-run`, "The end of a link".
 1. Summary
 2. Minors triage — one question
 3. Architectural findings — one question
-4. Merge gate — one question
+4. Merge gate — one question, when there is a branch to merge
 5. Re-probe the next plan — one question if it drifted
 6. Write the relay, refresh the next prompt, update the registry, commit the close evidence,
    print the paste block
@@ -88,9 +88,16 @@ question: file an issue · fold into this wave · drop it knowingly.
 **No issue is ever filed without that answer.** An unasked "I'll just file it" turns the
 tracker into a second, unowned plan.
 
-## 4. Merge gate — one question
+## 4. Merge gate — one question, when there is a branch to merge
 
-Ask whether to merge the link's branch into `main`.
+**A link that committed on `main` in place has nothing to merge** (the WAVE's repo adaptations say
+which). Skip the question and the merge. Make a new call of `evidence-check run` at the current
+`HEAD` for each suite of the link, and run again each one that does not count: others may have
+committed after the link's suites. A `never` suite runs again only when its tree-key paths changed
+after its last green run in this link. A red one is a stop, as after a merge. The registry's merge
+sha is the last commit that the link's ledger records, not `HEAD`. Then go to step 5.
+
+Otherwise, ask whether to merge the link's branch into `main`.
 
 On yes, the controller merges **locally** and never pushes:
 
@@ -146,18 +153,26 @@ the plan *does*). Silently patching a plan that needs a re-pipeline hides how st
 
 ## 6. Write the handover
 
+**First, when the profile names a migration hold:** if this link's own hold (`wave-run` says which
+one is) is still there, ask the owner and wait for the answer. Never remove it without that word.
+If it stays, the relay and the registry name its exact text, the pending revision and who owns it
+next. On the last link, the `## Outcome` section and any post-wave prompt name it.
+
 | document | where |
 |---|---|
 | relay | `docs/superpowers/plans/<wave>-HANDOFF-<next>.md` |
 | next link's prompt | refresh predicates and open decisions in place |
-| registry | `.superpowers/sdd/<wave>/wave.md` — status, numbers, deferrals, issues |
+| registry | `.superpowers/sdd/<wave>/wave.md` — numbers, deferrals, issues; the status too, unless the link committed on `main` in place |
 
 Then run again any suite whose inputs moved, and add its line to `records.list`.
 `evidence-check reds … --head HEAD` must exit 0 over the whole list. Append the close's suite
 records to `$E` (WAVE rule 5), and commit `docs(evidence): <link> close` once `evidence-check
 built`, called as in `wave-run` and with `--committed <the link's evidence commit>` (left out
 when the link has no such commit), exits 0. Check that this session holds no lock (`<lock> check` prints `FREE`,
-or names another session). On the last link this comes after the
+or names another session). When the profile names a migration hold, check this link's own hold
+again: one that the owner kept still has its exact text, and otherwise no hold has this link's
+text. Leave another session's hold alone. When the link committed on `main` in place, set its
+registry row to `closed` now, after the close's last commit. On the last link this comes after the
 `## Outcome` and the retirement commit. Only then print the next link's prompt, or the
 post-wave prompt, as a paste-into-a-fresh-session block.
 
@@ -239,7 +254,7 @@ no exit at all, and took a third round to re-record.
 
 | mistake | what happens |
 |---|---|
-| Batching the four questions | the owner answers the loudest one and the others resolve by default |
+| Batching the questions | the owner answers the loudest one and the others resolve by default |
 | Closing from the executing session at 95% context | the questions get asked badly, or not at all |
 | Reporting absolutes | nobody can tell whether the link did what it forecast |
 | Deleting something because a similar row allows it | another object is gone; a permission covers one exact object |
@@ -252,4 +267,5 @@ no exit at all, and took a third round to re-record.
 - "The next plan is probably fine, it's from the same wave."
 - "I'll note the deferred items in my summary" — the registry is the record; a summary is
   read once.
-- "The merge is obvious, I'll just do it" — the merge is a question, every time.
+- "The merge is obvious, I'll just do it" — when there is a branch to merge, it is a
+  question, every time.
