@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Print the rows of a wave's gate table that belong to one task or one link, word for word.
+
+The table in WAVE.md is the only source of a gate row. Its first column, `task`, holds the
+row's tasks as `<link>/T<n>`, separated by commas. Every call checks the
+whole table, because a row that names no task, or a task that does not exist, would reach no
+implementer.
+
+usage:
+  gate-rows WAVE.md --plan LINK=PLAN...                  check the table against every plan
+  gate-rows WAVE.md --plan LINK=PLAN... --task LINK/T2   that task's rows, or "no gate rows"
+  gate-rows WAVE.md --plan LINK=PLAN... --link LINK      the rows of all of that link's tasks
+
+Exit 0 means that the answer is on stdout. Any other exit is an error, never "no rows".
+"""
+
+import argparse
+import importlib.machinery
+import importlib.util
+import re
+import sys
+import traceback
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+for stream in (sys.stdout, sys.stderr):
+    stream.reconfigure(encoding="utf-8", errors="replace")
+
+SECTION = "## Gates this wave moves"
+FENCE = re.compile(r"^\s*(```|~~~)")
+DIVIDER = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+$")
+FIRST_CELL = re.compile(r"^\|((?:\\.|[^|\\])*)\|")
+TASK = re.compile(r"^([\w.-]+)/(T[1-9]\d*)$")
+
+
+class GateRowsError(Exception):
+    pass
+
+
+def plan_tasks(path):
+    """The plan's tasks, counted by plan-extract, so that the two cannot disagree."""
+    source = str(Path(__file__).resolve().with_name("plan-extract"))
+    loader = importlib.machinery.SourceFileLoader("plan_extract", source)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    tasks = {f"T{task['num']}" for task in module.scan(module.read_lines(path))}
+    if not tasks:
+        raise GateRowsError(f"{path} has no 'Task N' heading")
+    return tasks
+
+
+def read_plans(values):
+    plans = {}
+    for value in values:
+        link, separator, path = value.partition("=")
+        if not (link and separator and path):
+            raise GateRowsError(f"--plan {value!r} is not LINK=PLAN")
+        if link in plans:
+            raise GateRowsError(f"--plan names link {link} twice")
+        plans[link] = plan_tasks(path)
+    return plans
+
+
+def section_lines(path):
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    kept, inside, fenced, found = [], False, False, 0
+    for line in lines:
+        if FENCE.match(line):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        if line.startswith("## "):
+            inside = line.strip() == SECTION
+            found += inside
+        elif inside:
+            kept.append(line.strip())
+    if found != 1:
+        raise GateRowsError(f"{found} '{SECTION}' sections, where there must be one")
+    return kept
+
+
+def read_tables(lines):
+    """Each table as (header, divider, rows)."""
+    blocks, block = [], []
+    for line in [*lines, ""]:
+        if line.startswith("|"):
+            block.append(line)
+        elif block and line:
+            raise GateRowsError(f"a table line does not start with |: {line}")
+        elif block:
+            blocks.append(block)
+            block = []
+    tables = []
+    for header, *rest in blocks:
+        cell = FIRST_CELL.match(header)
+        if cell is None or cell[1].strip().lower() != "task":
+            raise GateRowsError(f"a gate table has no task column first: {header}")
+        if len(rest) < 2 or not DIVIDER.match(rest[0]):
+            raise GateRowsError(f"a gate table has no divider or no rows: {header}")
+        tables.append((header, rest[0], rest[1:]))
+    if not tables:
+        raise GateRowsError("there is no gate table")
+    return tables
+
+
+def check_task(name, plans):
+    found = TASK.match(name)
+    if found is None:
+        raise GateRowsError(f"{name!r} is not LINK/T<n>")
+    link, task = found.groups()
+    if link not in plans:
+        raise GateRowsError(f"there is no --plan for link {link}")
+    if task not in plans[link]:
+        raise GateRowsError(f"{name} is not a task of its plan")
+
+
+def row_tasks(number, row, plans):
+    cell = FIRST_CELL.match(row)
+    if cell is None or not cell[1].strip():
+        raise GateRowsError(f"row {number}: the task cell is empty: {row}")
+    names = [name.strip() for name in cell[1].split(",")]
+    if "" in names:
+        raise GateRowsError(f"row {number}: the task cell has an empty name: {row}")
+    for name in names:
+        try:
+            check_task(name, plans)
+        except GateRowsError as error:
+            raise GateRowsError(f"row {number}: {error}") from error
+    return names
+
+
+def answer(args):
+    plans = read_plans(args.plan)
+    if args.task is not None:
+        check_task(args.task, plans)
+    if args.link is not None and args.link not in plans:
+        raise GateRowsError(f"there is no --plan for link {args.link}")
+    number, chosen = 0, []
+    for header, divider, rows in read_tables(section_lines(args.wave)):
+        mine = []
+        for row in rows:
+            number += 1
+            names = row_tasks(number, row, plans)
+            if args.task in names or args.link in {name.split("/")[0] for name in names}:
+                mine.append(row)
+        if mine:
+            chosen.append("\n".join([header, divider, *mine]))
+    if args.task is None and args.link is None:
+        return f"OK: {number} rows"
+    return "\n\n".join(chosen) or "no gate rows"
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="gate-rows")
+    parser.add_argument("wave")
+    parser.add_argument("--plan", action="append", required=True, metavar="LINK=PLAN")
+    whose = parser.add_mutually_exclusive_group()
+    whose.add_argument("--task", metavar="LINK/T<n>")
+    whose.add_argument("--link")
+    args = parser.parse_args()
+    try:
+        print(answer(args))
+    except (GateRowsError, OSError, UnicodeDecodeError) as error:
+        sys.exit(_failed(error))
+    except SystemExit as error:
+        sys.exit(_failed(error))
+    except Exception:
+        traceback.print_exc()
+        sys.exit(2)
+
+
+def _failed(error):
+    print(f"gate-rows: {error}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    main()
