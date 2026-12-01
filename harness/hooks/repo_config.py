@@ -36,6 +36,11 @@ def load_checked(cwd: str | None = None) -> tuple[dict, str | None]:
         if root is None:
             return {}, None
         path = root / CONFIG
+    return read_checked(path)
+
+
+def read_checked(path: Path) -> tuple[dict, str | None]:
+    """One config file, with no override."""
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:

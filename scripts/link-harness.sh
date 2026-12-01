@@ -130,7 +130,7 @@ print(f"{verb} {settings} (backup: {', '.join(backups) or 'none, it did not exis
 PY
 
 mkdir -p "$BIN"
-for tool in evidence-run absence-check suite-summary; do
+for tool in evidence-run absence-check suite-summary wave-lock evidence-check; do
   target="$BIN/$tool"
   if [ "$MODE" = unlink ]; then
     if [ -L "$target" ] && [ "$(readlink -f "$target")" = "$HARNESS/bin/$tool" ]; then
