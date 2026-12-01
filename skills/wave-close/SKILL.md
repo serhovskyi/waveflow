@@ -33,7 +33,7 @@ disagree on how a step is done, the skill wins.
 ## The order
 
 The close starts only with `docs(evidence): <link>` committed, unless WAVE rule 5 says the link
-has none. Without it, go back to `wave-run`'s final review.
+has none. Without it, go back to `wave-run`, "The end of a link".
 
 1. Summary
 2. Minors triage — one question
@@ -58,6 +58,7 @@ Read it out of the ledger, in the shape `references/templates.md` gives. Rules:
 - Gates that went red get a line each: which, why, and **ours or not ours**.
 - Divergences between what the plan said and what the tree showed get a line each. They
   are the raw material of the relay.
+- Every **Report limit** in the ledger gets its line, word for word.
 
 ## 2. Minors triage — one question
 
@@ -71,6 +72,9 @@ built from those recommendations:
 - fix only the ones recommended; defer the rest
 - defer all to a post-wave session
 - file an issue for a specific one
+
+A fix made here goes through `wave-run`'s "The end of a link": its diff is reviewed, its reds are
+repeated and audited when it touches a gate, and each suite whose inputs it moved runs again.
 
 Whatever is deferred is written into the registry **with the link that produced it**, so
 the post-wave prompt is later assembled from a record rather than from memory.
@@ -148,8 +152,12 @@ the plan *does*). Silently patching a plan that needs a re-pipeline hides how st
 | next link's prompt | refresh predicates and open decisions in place |
 | registry | `.superpowers/sdd/<wave>/wave.md` — status, numbers, deferrals, issues |
 
-Then run again any suite whose key moved, append the close's suite records to `$E` (WAVE rule
-5), and commit `docs(evidence): <link> close`. On the last link this comes after the
+Then run again any suite whose inputs moved, and add its line to `records.list`.
+`evidence-check reds … --head HEAD` must exit 0 over the whole list. Append the close's suite
+records to `$E` (WAVE rule 5), and commit `docs(evidence): <link> close` once `evidence-check
+built`, called as in `wave-run` and with `--committed <the link's evidence commit>` (left out
+when the link has no such commit), exits 0. Check that this session holds no lock (`<lock> check` prints `FREE`,
+or names another session). On the last link this comes after the
 `## Outcome` and the retirement commit. Only then print the next link's prompt, or the
 post-wave prompt, as a paste-into-a-fresh-session block.
 
@@ -211,11 +219,11 @@ A relay is not a diff summary. It carries what the next link cannot re-derive:
 Operational claims rot like numbers. A relay that says "the suite is 1796" is stale within
 hours; one that says "record the suite before starting" stays true.
 
-The one number a relay may hand on is the close count **with its tree keys**: the start
-predicate names the close file (the link's `link-suites.txt`), the hashes it recorded and the `git rev-parse` that checks
-them, so the next link adopts the count only while the tree it was measured on still holds
-(`wave-run`, Preflight). A close file without the keys hands on nothing — the next link runs
-its baseline.
+The one number a relay may hand on is the close count **with its record**: the start predicate
+names the suite's latest listed record in this link's `$R` (a `link-` record when the close did
+not need to run it again), its commit, and the `evidence-check run` call of `wave-run`, "When a
+suite need not run again". Only exit 0 of that call adopts the count. A record whose raw log is
+gone hands on nothing — the next link runs its baseline.
 
 The close's own suite runs go into new `$R/close-<suite>.txt` records, and step 6 commits them.
 The close is re-recorded every time its tree key moves, and each re-record holds the same line
@@ -234,6 +242,7 @@ no exit at all, and took a third round to re-record.
 | Batching the four questions | the owner answers the loudest one and the others resolve by default |
 | Closing from the executing session at 95% context | the questions get asked badly, or not at all |
 | Reporting absolutes | nobody can tell whether the link did what it forecast |
+| Deleting something because a similar row allows it | another object is gone; a permission covers one exact object |
 | Copying the wave's model table into the relay | one fact, two sources, guaranteed drift |
 | Patching a stale next plan quietly | the next link starts on a plan nobody re-reviewed |
 

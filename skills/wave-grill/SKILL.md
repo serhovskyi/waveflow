@@ -71,7 +71,7 @@ then delete the old form in a link blocked by every batch.
 ## The gates branch
 
 Every behaviour the slice adds gets one question before the grill can end: **what goes red
-without it, and for what reason?** The plans' gate tables and the wave's evidence auditor later
+without it, and for what reason?** The wave's gate table and the wave's evidence auditor later
 hold each link to exactly this. Prefer a seam the tree already has, as high as possible; a new
 seam is a decision, and it goes on the frontier like any other.
 

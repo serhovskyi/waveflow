@@ -16,10 +16,14 @@ goes here only when it is about this repo's stack.
 
 ## Suites
 
-| suite | command | summary lines to record | tree-key paths |
-|---|---|---|---|
-| api | `docker compose exec -T api pytest -q -p no:randomly` | `passed`, `failed`, `^FAILED` | `HEAD:api` + `HEAD:compose.yaml` |
-| web | `docker compose exec -T web npm test -- --run` | `Tests`, `Test Files`, `failed` | `HEAD:web` |
+| suite | command | summary lines to record | tree-key paths | reuse |
+|---|---|---|---|---|
+| api | `docker compose exec -T api pytest -q -p no:randomly` | `passed`, `failed`, `^FAILED` | `HEAD:api` + `HEAD:compose.yaml` + `HEAD:web/src/api/schema.d.ts` | same UTC day |
+| web | `docker compose exec -T web npm test -- --run` | `Tests`, `Test Files`, `failed` | `HEAD:web` | same UTC day |
+| browser | `docker compose run --rm browser npx playwright test` | `passed`, `failed` | `HEAD:web` + `HEAD:api` + `HEAD:compose.yaml` | never |
+
+- **The api key holds one web file**: `test_schema_matches.py` compares the API with the
+  generated client. Both unit suites read the real date, in the report and the calendar tests.
 
 - **Never both suites at once**: the dev box has 8 GB, and the two together swap until the
   api suite times out on fixtures that have nothing to do with the change.
@@ -41,14 +45,26 @@ goes here only when it is about this repo's stack.
 | code reviewers | `api/` → `django-code-reviewer`; `web/` → `react-code-reviewer` |
 | evidence auditor | `gate-evidence-auditor` |
 | spec reviewer | `spec-reviewer` |
+| schema reviewer | none |
 
 ## Evidence tooling
 
-- **Evidence runner:** `none` — the skills' fallback: the command on its own line, then
-  `<cmd> >> <file> 2>&1; echo "EXIT=$?" >> <file>`.
+- **Evidence runner:** `evidence-run <file> <cmd…>`.
 - **Absence check:** `none` — every absence claim is a `git grep` at the task commit, its exit
   code recorded, with the same grep at the link base shown to hit.
 - **Suite summary:** `none`.
+- **Evidence check:** `evidence-check`.
+- **Environment:** `docker inspect -f 'image {{.Image}} container {{.Id}} {{.Name}}' shop-api-1
+  shop-web-1 shop-db-1`. Its lines match `^image sha256:`.
+- **Busy check:** `scripts/busy-check`. It also runs `wave-lock check`, and any exit but 0 and 1
+  there makes it exit 2.
+- **Lock:** `wave-lock`; `[lock] path = ".local/wave.lock"`.
+- **Code copy:** the source command is `bash -c "set -o pipefail; git archive <full commit>:api |
+  docker compose exec -T api sh -c 'mkdir <clean> && tar -x -C <clean>'"`, with `<clean>` and
+  `<planted>` as new directories under `/tmp`. Every test command in a copy runs as `docker
+  compose exec -T -w <planted> -e PYTHONPATH=<planted> -e DATABASE_URL=sqlite:///:memory: api
+  pytest …`. The container's own `DATABASE_URL` is the shared database. Tests marked `postgres`
+  make databases on that server, so a copy for them needs the owner's word.
 
 ## Reply contract
 
@@ -64,6 +80,11 @@ group — and the run reported 0 failed, EXIT=0.
 
 ## Run notes
 
+- The `api` service runs `manage.py migrate` every time it starts (`make up`, `docker compose up`,
+  `start` and `restart`). The `web` service does not. `docker compose exec -T api python manage.py
+  migrate --check` exits 0 when nothing is pending, and changes nothing. While `api` is stopped,
+  `git rev-parse HEAD:api/migrations` and `git status --porcelain -- api/migrations` show whether
+  a migration was added: the same object, and no output.
 - `npm test -- --project unit` selects nothing: the script already names its projects. Read
   the project from the `|name|` tag in the output instead.
 - Vitest colours its summary; a grep over a repeated run passes `-e NO_COLOR=1` to

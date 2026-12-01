@@ -130,7 +130,7 @@ plan path and the extract, and require **at most 60 lines** back in this shape:
 ```
 TASKS: <n>
 MODEL PER TASK: T1 <tier> — <one line why>   (one row per task)
-GATES: <gate file or name> — <red text> — <how it can stay silent>   (one row per gate the plan touches)
+GATES: <link>/T<n> — <gate file or name> — <form> — <red text> — <how it can stay silent>   (one row per gate the plan touches)
 EXTERNAL FIXTURES: <task> — <format> — real artifact in hand: yes | no
 PREDICATES: <predicate>   (start conditions, as predicates, not descriptions)
 COLLISIONS: <task or plan> ↔ <task or plan> — <shared file or interface>
@@ -147,8 +147,18 @@ The subagent writes the roster to `.superpowers/sdd/<wave>/gates-<link>.md`, out
 60 lines: one row per file it judges to be a gate (a guard, a contract, a ratchet, a
 boundary or an `*_is_armed` file) — `moved` or `not moved`, with the declared plan file
 that moves it or the reason it cannot. A listed file it leaves out is named with a reason. Its GATES section then lists only the `moved` rows, in the WAVE table's
-own shape (`gate | form | red text | how it stays silent`), and every one of them goes into the WAVE's
-"Gates this wave moves" table. A gate missing from that table is a gate no implementer runs
+own shape (`task | gate | form | red text | how it stays silent`), and every one of them goes
+into the WAVE's "Gates this wave moves" table, **the only source of a gate row**. The same
+subagent then replaces the rows in its plan with one line, `Gate rows: <wave>-WAVE.md § Gates
+this wave moves`, and changes nothing else there; compare its diff with the table. Then check the
+table against every plan:
+
+```bash
+"$WP/scripts/gate-rows" docs/superpowers/plans/<wave>-WAVE.md --plan <link>=<plan> …   # one --plan per link
+```
+
+It must exit 0: a row with no task, or with a task its plan lacks, reaches no implementer. A
+gate missing from that table is a gate no implementer runs
 and no reviewer reads: a wire-agreement gate was left out of one wave's table and stayed red
 for two commits.
 
@@ -183,6 +193,13 @@ See `references/templates.md` for all four.
 | `docs/superpowers/plans/<wave>-WAVE.md` | the spec path, order and why, gates lens, model policy, baseline method, the don't-do list |
 | `docs/superpowers/plans/<wave>-LINK-<id>-PROMPT.md` | start predicates, per-task models, forecast Δ, relay pointer |
 | `.superpowers/sdd/<wave>/wave.md` | the registry: link status, measured numbers, deferred minors, issues, decisions |
+
+**Permissions.** List the actions of each link that need the owner's word (a dump, a copy of
+data, a deletion, a drop, an irreversible step) and ask for them in one question. Each yes goes
+into that link prompt's Permissions table as its own row, with the exact object and the
+condition; a deletion is always its own row, and a write pause or a migration of a shared
+database is never in the table, because it needs the owner's word when it starts. An action
+without a row is asked for when its time comes.
 
 **Nothing is stated in two documents.** The model table lived in one wave prompt and was
 then copied verbatim into every relay; one fact with two sources drifts.
@@ -249,6 +266,17 @@ wave while running nothing:
   for its subject, and read each one that mentions it. The findings list them, or say `none`:
   `<rule> → <document> — the plan changes it | the plan must change it | it still holds`. One
   review found no copy of a changed rule, while a decision record still stated it in other words.
+- **The last task is the link verification, and its order is suites, then irreversible steps.**
+  `wave-run` reviews the whole link before that task, so no task after it changes code, tests or
+  documents. A migration that is applied to a shared database in the middle of a link is
+  named in the plan, with the review `wave-run` runs before it ("Before an irreversible step").
+  **One exception to the order:** when a link has a migration, and a suite or probe of its
+  verification must start a service that applies migrations on start (profile § Run notes), that
+  start would be the migration. Ask the owner for the order, and write it into the plan and the
+  link prompt.
+- **No step contacts or checks other sessions.** Documents of earlier waves may still say to ask
+  them, tell them or wait for them. Never copy that: an agreement is with the owner, and a lock,
+  where the profile has one, replaces a notice.
 - **Profile § Prep checks**, each one, against every plan.
 - **A close task's diff range starts at the link base, not the wave base.** A range from the
   wave base reads every earlier link's commits as this link's.
@@ -270,6 +298,7 @@ whole of "start the wave"; there is no separate starter document.
 | Trusting a plan's own count of its tasks | prose and body disagree; only the grep is evidence |
 | Probing every plan against today's tree | executed links report their own moves as defects |
 | Copying the model table into each link prompt | two sources for one fact |
+| A gate row left in a plan as well as in the WAVE | two red texts for one gate, and one of them is wrong |
 | Filing issues for what the review found | no issue is created without the owner's answer |
 
 ## Red flags

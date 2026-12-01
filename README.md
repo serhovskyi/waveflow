@@ -10,7 +10,7 @@ Two plugins, one marketplace, installable separately:
 | plugin | what it ships |
 |---|---|
 | `wave-skills` | `wave-grill` before the wave, `wave-prep` · `wave-run` · `wave-close` for it, `wave-retro` after it, `wave-ideal` whenever the owner asks what is left, and the four reviewer agents they dispatch |
-| `wave-harness` | hooks that refuse irreversible git and warn on blind commands, plus `evidence-run`, `absence-check`, `suite-summary` |
+| `wave-harness` | hooks that refuse irreversible git and warn on blind commands, plus `evidence-run`, `evidence-check`, `absence-check`, `suite-summary`, `wave-lock` |
 
 They are independent, but they were measured together: the skills' reply contract records every
 gate run through an evidence runner, and `wave-harness` ships one.
@@ -167,20 +167,21 @@ dispatches, measures and records.
 | skill | when | what it does |
 |---|---|---|
 | **`wave-prep`** | plans exist, `<wave>-WAVE.md` does not | derives link order, counts structure with a script, probes every plan against the live tree, dispatches one ≤60-line digest subagent per plan, writes the wave documents, prints the first link's start block |
-| **`wave-run`** | one link, one fresh session | verifies start predicates, dispatches implementer → reviewer per task with the model named, keeps the ledger, runs the final link review — code, evidence, and the spec when the roster names a spec reviewer |
+| **`wave-run`** | one link, one fresh session | verifies start predicates, dispatches implementer → reviewer per task with the model named, keeps the ledger, and ends the link in one order: code and spec reviews of the whole link, final suites, irreversible steps, evidence audit |
 | **`wave-close`** | a link's tasks are done | summary from the ledger, four owner questions one at a time, local merge, re-probes the next plan for drift, writes the relay and the next start block |
 
 **Why three and not one:** `wave-close` reads the *ledger*, never the dialogue — so a link can
 be closed from a fresh session when the executing one died, and the owner's decisions are never
 asked by a session one message from a compaction.
 
-Three zero-token scripts do the counting, so prose and reality cannot drift:
+Four zero-token scripts do the counting, so prose and reality cannot drift:
 
 ```bash
 WP=~/.claude/skills/wave-prep
 "$WP/scripts/plan-extract" docs/superpowers/plans/<wave>-<link>.md      # task table, files, forecast
 "$WP/scripts/plan-probe"   docs/superpowers/plans/<wave>-{a,b,c}.md --quiet  # MOVED / DEAD / MISSING / COLLISION / TAIL
 "$WP/scripts/profile-probe" --quiet                                       # the repo profile vs. the tree
+"$WP/scripts/gate-rows"    docs/superpowers/plans/<wave>-WAVE.md --plan <link>=<plan> … --task <link>/T2  # one task's gate rows; one --plan per link of the wave
 ```
 
 `plan-probe` catches the failure mode these skills were built around: a plan goes stale the
@@ -200,7 +201,7 @@ through its subagent-driven-development scripts.
 |---|---|
 | `superpowers` plugin — `brainstorming`, `writing-plans` | spec-driven development: the spec a wave implements (`docs/superpowers/specs/`) and the sub-plans it consumes (`docs/superpowers/plans/`), see [From feature to wave](#from-feature-to-wave) |
 | `superpowers` plugin — `subagent-driven-development` | `wave-run` calls its `task-brief` and `review-package` scripts for the per-task machinery |
-| `python3` | the three `wave-prep` scripts; **3.11+** for `wave-harness` (it reads `harness.toml` with `tomllib`) |
+| `python3` | the four `wave-prep` scripts; **3.11+** for `wave-harness` (it reads `harness.toml` with `tomllib`) |
 | **your project's reviewer agents** — a frontend and a backend *code* reviewer, a frontend and a backend *plan* reviewer, optionally a devops reviewer (see [Reviewer roster](#reviewer-roster)) | they encode your stack, so they live in your repo's `.claude/agents/`, not here; the four stack-agnostic seats (`gate-evidence-auditor`, `solution-architect-reviewer`, `spec-reviewer`, `standards-reviewer`) ship with the plugin |
 | **`.claude/wave-profile.md`** in your repo (see [below](#repo-profile)) | your commands, roster and stack traps; `wave-prep` writes it on first use |
 | `wave-harness` *(optional)* | ships the evidence runner the reply contract names; without it the skills fall back to `<cmd> >> <file> 2>&1; echo "EXIT=$?" >> <file>` |
@@ -216,9 +217,9 @@ The skills dispatch reviewers **by role**, never by hardcoded name. Record the r
 
 | agent | model | seat |
 |---|---|---|
-| `gate-evidence-auditor` | opus | `wave-run`, final review — second lens |
+| `gate-evidence-auditor` | opus | `wave-run`, per task that claims a red, and over the whole link at its end |
 | `solution-architect-reviewer` | opus | `wave-prep` step 6 — plan review |
-| `spec-reviewer` | opus | `wave-run`, final review — the spec lens, when the roster names it |
+| `spec-reviewer` | opus | `wave-run`, over the whole link before its final suites, and before a migration is frozen, when the roster names it |
 | `standards-reviewer` | sonnet | `wave-run`, per task and final — the code reviewer of a layer that has none of its own |
 
 `gate-evidence-auditor` is the one worth having if you have only one. It reads the ledger, the
@@ -391,8 +392,12 @@ What the wave skills' reply contract runs gates through. `link-harness.sh` links
 
 | tool | does | exit |
 |---|---|---|
-| `evidence-run <file> <cmd…>` | appends to `<file>` the command line, its output and an `EXIT=<n>` printed by its own shell. Inside a git work tree each run opens with the tree it saw: `[evidence-run] tree HEAD=<sha> HEAD:<path>=<sha>…` for every `[evidence] key_paths` entry, then one `[evidence-run] porcelain` line per changed path of the key, or `porcelain clean`; without `key_paths` the key is the whole tree, and the evidence file and its raw log are never in their own porcelain. The whole output goes to `<file>.raw.log` beside it; what lands in `<file>` is filtered — test-runner noise and long tracebacks trimmed, `git`/`diff`/`grep`/`cat`/`ls` output kept verbatim. If the filter itself fails, the raw output goes in whole with a line saying so. After the output, `[evidence-run] ran <start> to <end>` dates the run in UTC. With `EVIDENCE_EXPECT=<python regex>` set, an `EXPECT=hit <regex> :: <first matching line>`, `EXPECT=miss <regex>` or `EXPECT=error <regex> :: <why>` line comes before `EXIT=`, matched over the whole output with its escapes stripped: whether a planted red failed for the reason it was planted for. Without a command it is a usage error | the command's own |
+| `evidence-run <file> <cmd…>` | appends to `<file>` the command line, its output and an `EXIT=<n>` printed by its own shell. Inside a git work tree each run opens with the tree it saw: `[evidence-run] tree HEAD=<sha> HEAD:<path>=<sha>…` for every `[evidence] key_paths` entry, then one `[evidence-run] porcelain` line per changed path of the key, or `porcelain clean`; without `key_paths` the key is the whole tree, and the evidence file and its raw log are never in their own porcelain. The whole output goes to `<file>.raw.log` beside it; what lands in `<file>` is filtered — test-runner noise and long tracebacks trimmed, `git`/`diff`/`grep`/`cat`/`ls` output kept verbatim. If the filter itself fails, the raw output goes in whole with a line saying so. After the output, `[evidence-run] ran <start> to <end>` dates the run in UTC, and `[evidence-run] after tree unchanged` (or the new key, when the tree changed during the run) shows the tree after it. With `EVIDENCE_EXPECT=<python regex>` set, an `EXPECT=hit <regex> :: <first matching line>`, `EXPECT=miss <regex>` or `EXPECT=error <regex> :: <why>` line comes before `EXIT=`, matched over the whole output with its escapes stripped: whether a planted red failed for the reason it was planted for. Without a command it is a usage error | the command's own |
 | `absence-check --rev R --base B --pattern ERE [--allow path:n]… -- paths` | proves "the pattern is gone at R": greps the revisions, never the working tree, and refuses a base where the pattern never hit — a check that was always green proves nothing | `0` gone at R · `1` hits remain · `2` invalid check · `3` no hit at base |
+| `evidence-check reds --records R --list L --head H [--prefix t2-]` | the mechanical half of an evidence audit. `L` lists each record as `<kind> <name> <commit> <text>`: `plant`, `copy`, `source` (a clean copy that `copy` plants are made from), `clean` (that copy compared with a second one after its last plant), `base`, `control` (or `control:<exit>` when its exit is not 1), `suite`, `suite-red` or `unclaimed`. For each one it checks that its records are there, that the runner wrote them (against their raw logs), and their exit, red text, commit, order, plant and restore, that no suite overlaps a red, a control or another suite, and that the tree did not change during a red. For a green suite such a change is a note, because `run` judges the suite's own paths. A red or a suite run that the list leaves out is a violation. Notes after the verdict name what a reader must judge, such as what changed between a red and `H`. It never judges why a red went red | `0` held · `1` violations · `2` (or anything else) the check could not run |
+| `evidence-check run REC --commit C --command 'CMD' --path P… [--env FRESH] [--same-day]` | whether a record can stand for a run now: the same command, objects and environment, clean paths before and after the run, green, and today when it reads the date. `FRESH` is a record of the environment command, at most 15 minutes old and newer than the suite | as above |
+| `evidence-check files` · `built` · `sample` | `files` prints the records for a build, in order. `built` makes each copy again and compares it byte for byte, checks that a later commit only adds lines, and finds private data by pattern without printing it. `sample` names the reds that a final audit reads again, chosen by the head's hash: 20% of a task's reds, at least three | `files` and `sample`: `0` or `2` · `built`: as above |
+| `wave-lock check` · `acquire --reason R --scope S [--until T]` · `release` · `break --id ID` | one advisory lock per repo, shared by its worktrees, at `[lock] path` of the main tree's `harness.toml` (an override is ignored). The owner is the Claude Code session, so its subagents share it. It appears whole or not at all, and only its owner releases it. Another session sees whether the owner's process is alive, gone or unknown; `break` needs the exact id, refuses a live process and keeps the old lock file | `0` free, mine or done · `1` held or refused · `2` (or anything else) it cannot tell, which is never "free" |
 | `suite-summary <log>` | the last run's summary lines and its `EXIT=` from an evidence log (an appended log holds several runs); refuses a log with no run in it | `0` found · non-zero otherwise |
 
 The `EXIT=` line is the point: a runner's output can be green and its exit red, or the
@@ -420,7 +425,8 @@ an invented Django + React repo where every dev command runs inside Docker Compo
 | `[[guard_bash.agent_deny]]` | `agents`, the `commands` refused to them, an `id` and a `reason`. A plugin's agent is named without the plugin. A command matches by its program, with its other words in order and options allowed between them (`docker compose exec` matches `docker compose -f x.yml exec api …`) | `docker compose exec` for reviewer agents |
 | `[session_state]` | `memory_budget` in bytes for the project's always-loaded `MEMORY.md`, a `memory_hint` appended to that warning; `warn_on_default_branch = false` for a repo that commits on its default branch by design | `memory_budget = 6144` |
 | `[warn_pipefail]` | `runners` — your own runner commands beyond pytest/vitest/jest/… | `runners = ["./manage.py test"]` |
-| `[evidence]` | `runners` — the commands `evidence-run` filters as test-runner output | `runners = ["test-api", "test-web"]` |
+| `[evidence]` | `runners` — the commands `evidence-run` filters as test-runner output; `key_paths` — the paths that key every run; `private_patterns` — regexes that `evidence-check built` refuses besides its own; `private_allow` — regexes of whole matches that are not private | `runners = ["test-api", "test-web"]` |
+| `[lock]` | `path` — where `wave-lock` keeps the lock, from the main tree's root; git must ignore its directory. Without it `wave-lock` exits 2 | `path = ".local/wave.lock"` |
 
 Every rule you add carries its reason in the `reason` string: the warning is the only place the
 next session reads it.
@@ -459,8 +465,9 @@ files carry the structure:
   command *forms* — pipes, subshells, `bash -c`, `xargs`, loops — that the guard unwraps.
 - `test_hooks_are_armed.py` — compares the rule ids the hooks can fire with the ids the
   witnesses name, in both directions, and pins the number of refusals.
-- `test_evidence_run.py`, `test_absence_check.py`, `test_publish.py` — the tools and the
-  publish script against a throwaway clone.
+- `test_evidence_run.py`, `test_evidence_check.py`, `test_wave_lock.py`, `test_absence_check.py`,
+  `test_gate_rows.py`, `test_publish.py` — the tools and the publish script, each in a throwaway
+  repo. `test_evidence_check.py` checks records that the real `evidence-run` writes.
 
 ## Repository layout
 
@@ -469,7 +476,7 @@ files carry the structure:
 ├── plugin.json                     # the wave-skills plugin manifest
 └── marketplace.json                # lets the repo be added as a marketplace
 agents/
-├── gate-evidence-auditor.md        # evidence, not code — the second review lens
+├── gate-evidence-auditor.md        # evidence, not code
 ├── solution-architect-reviewer.md  # plan review, before any code exists
 ├── spec-reviewer.md                # the link's diff against the spec
 └── standards-reviewer.md           # a diff against documented standards + a smell baseline
@@ -478,7 +485,7 @@ ruff.toml                           # lint and format rules; also lists the exte
 harness/
 ├── .claude-plugin/plugin.json      # the wave-harness plugin
 ├── hooks/                          # hooks.json + the four hooks, repo_config.py reads harness.toml
-├── bin/                            # evidence-run, absence-check, suite-summary
+├── bin/                            # evidence-run, evidence-check, absence-check, suite-summary, wave-lock
 ├── tests/                          # pytest; CI runs it (.github/workflows/test.yml)
 └── harness.example.toml            # .claude/harness.toml for an invented repo
 scripts/
@@ -499,7 +506,8 @@ skills/
 │   └── scripts/
 │       ├── plan-extract            # countable structure of a plan
 │       ├── plan-probe              # plan vs. the live tree
-│       └── profile-probe           # repo profile vs. the live tree
+│       ├── profile-probe           # repo profile vs. the live tree
+│       └── gate-rows               # one task's or one link's rows of the wave's gate table
 ├── wave-run/
 │   └── SKILL.md
 ├── wave-close/

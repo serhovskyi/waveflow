@@ -26,6 +26,11 @@ GATES THAT WENT RED, AND WHY:
 WHERE THE PLAN AND THE TREE DISAGREED:
   - <what the plan said> vs <what the tree showed>
 
+REPORT LIMITS (word for word from the audits, or "none"):
+  - <the claim> — <what the records show> — <why nothing rests on it>
+
+PERMISSIONS USED: <row> — <object and condition as checked> — <record>, one line each, or "none"
+
 DECISIONS TAKEN IN FLIGHT.
 DEFERRED (minor / parked), and which need the owner.
 ```

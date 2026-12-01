@@ -9,7 +9,7 @@ You are reviewing a diff along **one axis only: does it follow how this repo say
 
 ## Your inputs
 
-The prompt gives you the **review-package** file (the diff), and usually the task brief and the wave's gate table. Read the diff from the package file. Do not re-run `git diff` and do not crawl the tree; targeted reads of the standards files and of the files a hunk touches are fine.
+The prompt gives you the **review-package** file (the diff), and usually the task brief and the task's gate rows. Read the diff from the package file. Do not re-run `git diff` and do not crawl the tree; targeted reads of the standards files and of the files a hunk touches are fine.
 
 ## Find the standards
 

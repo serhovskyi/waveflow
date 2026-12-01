@@ -30,12 +30,16 @@ goes here only when it is about this repo's stack.
 
 ## Suites
 
-One row per suite. The commands are copied into each WAVE's Baseline method; the tree keys
-decide when a link may adopt the previous close instead of re-running.
+One row per suite. The commands are copied into each WAVE's Baseline method. The paths and the
+last column decide when a record may stand for a run (`wave-run`, "When a suite need not run
+again"). Write each path as `HEAD:<path>`, and the whole tree as `HEAD:./`: `evidence-check
+--path` takes both forms. **List every file outside the suite's own layer that its tests open**: search them for
+reads that leave their layer, such as lockfiles, generated clients, deployment files and CI
+workflows. A path too many costs a run; a path too few hides a failure.
 
-| suite | command | summary lines to record | tree-key paths |
-|---|---|---|---|
-| <name> | `<exact command>` | <e.g. `Tests`, `Test Files`, `failed`> | `<paths whose tree hash moves this suite>` |
+| suite | command | summary lines to record | tree-key paths | reuse |
+|---|---|---|---|---|
+| <name> | `<exact command>` | <e.g. `Tests`, `Test Files`, `failed`> | `<paths whose tree hash moves this suite>` | <`yes`; `same UTC day`, when any test reads the real date; or `never`, when it needs a live server, a browser or data that changes> |
 
 <Notes a run must respect, with the reason for each: flags that are not optional, suites that
 must never run together on this host, settings that turn a warning into a failure.>
@@ -52,6 +56,7 @@ must never run together on this host, settings that turn a warning into a failur
 | code reviewers | <layer → agent, one row each, e.g. `src/server/` → backend-code-reviewer; `standards-reviewer` for a layer with no reviewer of its own> |
 | evidence auditor | <usually gate-evidence-auditor> |
 | spec reviewer | <usually spec-reviewer, or "none"> |
+| schema reviewer | <the agent that checks a migration's schema before it is frozen, or "none"> |
 
 ## Evidence tooling
 
@@ -60,6 +65,22 @@ must never run together on this host, settings that turn a warning into a failur
 - **Absence check:** `<command and flags>` — reads revisions, runs its own base control, and
   its exit is the verdict. `none` means every absence claim is argued by hand and audited.
 - **Suite summary:** `<command>`, if the repo has one, or `none`.
+- **Evidence check:** `evidence-check` (wave-harness), or `none`: then the comparisons are made
+  by hand and audited.
+- **Environment:** `<command>` — prints everything a suite depends on that git does not hold:
+  each container's image and id, the installed packages when they come from a mount, the
+  database server. Its output must be the same for the same environment. Also the pattern of
+  its lines for `link-suites.txt`. Never print a secret or a whole environment.
+- **Busy check:** `<command>` — exits 0 when nothing else runs, 1 when something does, 2 when it
+  cannot tell. It also asks the lock, and an unreadable lock is never free. It runs before each
+  suite and each plant. Or `none`.
+- **Lock:** `wave-lock` (wave-harness), with `[lock] path` in the main tree's `harness.toml` in
+  an ignored directory, or `none`.
+- **Code copy:** the source command, which makes a clean copy from tracked files only, in a new
+  directory (`bash -c "set -o pipefail; git archive <full commit> | <container exec> sh -c 'mkdir
+  <clean> && tar -x -C <clean>'"`), and the exact form of a test command in a copy: its working
+  directory, its import path and a test database address of its own. Say which tests use a shared
+  server all the same: a copy for those needs the owner's word. Or `none`: then every copy does.
 
 ## Reply contract
 
@@ -75,6 +96,10 @@ line's paragraph ends with its three runs:
     Runs: pass <how> EXIT=0 · fail <the failure, reproduced> EXIT=<n> · empty <what was missing> EXIT=<n>
 
 ## Run notes
+
+<Every service that applies pending migrations when it starts, or "none", with the commands that
+start it, a read-only command that shows whether a migration is pending without starting it, and
+one that works while it is stopped and shows whether the migration files changed since: until a new migration's step, nothing may start it (`wave-run`, "Before an irreversible step").>
 
 <Traps of this stack that make a targeted run read green while running nothing — how a name
 filter is parsed, which flag selects nothing, which output is coloured and breaks a grep.
