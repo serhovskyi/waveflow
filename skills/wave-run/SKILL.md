@@ -383,7 +383,9 @@ For each task, in order, one at a time:
    home path, or this host's account name or uid. A record cannot be edited, so a private hit
    is a red made again without it, or the owner's decision. Its notes are for you and the auditor. They name the reds made before the head, and
    the files that changed since. **A red is stale when its gate, the code it tests or a helper
-   either uses changed after it: repeat it before the audit.** Once the new red is audited, the
+   either uses changed after it: repeat it before the audit.** A plant whose planted file
+   changed after its commit is a violation of `reds` itself; the gate, a helper and any other
+   code it tests are left to you, by its notes. Once the new red is audited, the
    old line becomes `unclaimed <old> - replaced by <new>`. **After `docs(evidence): <link>`, no
    line whose records are in a built file ever changes**, because that file may only get more
    lines: add the new red's line at the end, and the ledger names it as the old one's

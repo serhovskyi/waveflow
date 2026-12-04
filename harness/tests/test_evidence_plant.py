@@ -365,3 +365,25 @@ def test_a_copy_plant_that_did_not_go_red_restores_the_copy(link):
 
     assert result.returncode == 1, result.stdout
     assert (planted / SOURCE).read_text(encoding="utf-8") == CLEAN
+
+
+def test_a_plant_in_a_copy_of_a_subtree_is_stale_when_its_file_changes(link):
+    subtree = (f"git archive {link.commit} ", f"git archive {link.commit}:api ")
+    link.source(change=subtree)
+    planted = link.copies / "planted"
+    red = f"cd {planted} && grep -q 'total = 2' orders.py && echo '{RED_TEXT}' && exit 1"
+
+    result = plant(
+        link,
+        *("copy", "--records", str(link.records), "--name", "t1-copy", "--expect", RED_TEXT),
+        *("--clean", str(link.clean), "--planted", str(planted)),
+        *("--replace", "orders.py", CLEAN, PLANTED, "--", "sh", "-c", red),
+    )
+
+    assert result.returncode == 0, result.stdout
+    listed(link, result)
+    link.clean_check(change=subtree)
+    _says(link.reds(), 0)
+    link.write(SOURCE, "total = 1\nmore = 0\n")
+    link.committed("a fix")
+    _says(link.reds(), 1, f"t1-copy: {SOURCE}, which it planted, changed after {link.commit[:8]}")

@@ -73,6 +73,10 @@ audit. A scratch path with the host's account name reached two restore records, 
 and the host uid reached thirteen more, and a sign-up token reached a cause record; each
 time only the final auditor's eye caught it, and 25 plants were made again at the close.
 
+The planted-file line exists because fix rounds repeated only the plants whose own test
+changed, while the code those plants had changed moved under them: a final audit found about
+45 stale ones. A note beside a green verdict did not stop that; a violation does.
+
 The plant-tool line exists because hand-made plants kept failing their audit on form, not on
 substance: a `git status` out of order, a second diff record, a runner behind a pipe, a cause
 record taken at another commit, a scratch path that named the host. One link ended with 233

@@ -213,6 +213,8 @@ class SetCheck:
         self._private = private
         self._windows: list[tuple[datetime, datetime, str, str]] = []
         self._sources: dict[tuple[str, str], Run] = {}
+        self._subtrees: dict[tuple[str, str], str] = {}
+        self._changed_since: dict[str, set[str]] = {}
         self._planted_from: dict[tuple[str, str], list[tuple[str, Run]]] = {}
         self.problems: list[str] = []
         self.notes: list[str] = []
@@ -296,12 +298,28 @@ class SetCheck:
                 if run.exit != 0:
                     self._say(f"{restored.name}: a run has EXIT={run.exit}")
         if diff and red and restored:
-            where = plant_check(entry, diff, red, restored)
+            where, planted = plant_check(entry, diff, red, restored)
             self._order(entry.name, where, diff, red, restored)
+            self._moved_since(entry, planted)
         if red:
             self._cause(entry, red, restored)
 
-    def _tree_plant(self, entry: Entry, diff: Record, red: Record, restored: Record) -> str:
+    def _moved_since(self, entry: Entry, planted: list[str]) -> None:
+        """A plant proves its gate against the code it changed, as that code was then."""
+        if entry.commit == self._head or not planted:
+            return
+        if entry.commit not in self._changed_since:
+            changed = self._git.changed_between(entry.commit, self._head)
+            self._changed_since[entry.commit] = set(changed)
+        if moved := [path for path in planted if path in self._changed_since[entry.commit]]:
+            self._say(
+                f"{entry.name}: {_names(moved)}, which it planted, changed after "
+                f"{entry.commit[:8]}; plant it again at the head"
+            )
+
+    def _tree_plant(
+        self, entry: Entry, diff: Record, red: Record, restored: Record
+    ) -> tuple[str, list[str]]:
         shown = [run for run in diff.runs if run.argv[:2] == ["git", "diff"]]
         status = [run for run in diff.runs if run.argv[:2] == ["git", "status"]]
         if any(run.exit != 0 for run in diff.runs):
@@ -311,7 +329,7 @@ class SetCheck:
         )
         if not planted:
             self._say(f"{diff.name}: no planted change")
-            return "tree"
+            return "tree", []
         listed = sorted({path for run in status for path in porcelain_paths(run.output)})
         if listed != planted:
             self._say(
@@ -334,7 +352,7 @@ class SetCheck:
             states = [run.changed() for run in restored.runs]
             if any(state is None or path in state for state in states):
                 self._say(f"{restored.name}: {path} was still changed")
-        return "tree"
+        return "tree", planted
 
     def _source(self, entry: Entry) -> None:
         record = self._read(entry.name, entry.commit)
@@ -343,32 +361,39 @@ class SetCheck:
         run = record.last
         if any(each.exit != 0 for each in record.runs):
             self._say(f"{record.name}: a run failed")
-        elif not self._makes_copy(run.argv, entry):
+        elif (made := self._makes_copy(run.argv, entry)) is None:
             self._say(
                 f"{record.name}: it does not make {entry.text} new from {entry.commit[:8]}, as "
                 "bash -c 'set -o pipefail; git archive <commit> | … mkdir <dir> && tar -x -C …'"
             )
+        else:
+            self._subtrees[entry.text, entry.commit] = made
         self._sources[entry.text, entry.commit] = run
 
-    def _makes_copy(self, argv: list[str], entry: Entry) -> bool:
+    def _makes_copy(self, argv: list[str], entry: Entry) -> str | None:
+        """The subtree the copy holds, "" for the whole tree, or None when it is no such copy."""
         if argv[:2] != ["bash", "-c"] or len(argv) != 3:
-            return False
+            return None
         directory = re.escape(entry.text)
         made = re.fullmatch(
-            r"set -o pipefail; git archive (?P<rev>[0-9a-f]{7,64})(?::\S+)? "
+            r"set -o pipefail; git archive (?P<rev>[0-9a-f]{7,64})(?::(?P<subtree>\S+))? "
             rf"\| [^;&|\n]*\bmkdir {directory} && tar (?:-x|-xf -) -C {directory}['\"]?",
             argv[2],
         )
-        return made is not None and self._git.commit(made["rev"]) == entry.commit
+        if made is None or self._git.commit(made["rev"]) != entry.commit:
+            return None
+        return (made["subtree"] or "").strip("/")
 
-    def _copy_plant(self, entry: Entry, diff: Record, red: Record, restored: Record) -> str:
+    def _copy_plant(
+        self, entry: Entry, diff: Record, red: Record, restored: Record
+    ) -> tuple[str, list[str]]:
         for record in (diff, red, restored):
             if any(run.changed() != [] for run in record.runs):
                 self._say(f"{record.name}: the shared tree was not clean")
         clean_and_planted = self._compared(diff)
         compared_after = self._compared(restored)
         if clean_and_planted is None:
-            return "copy"
+            return "copy", []
         clean, planted = clean_and_planted
         if any(run.exit != 0 for run in diff.runs[:-1]):
             self._say(f"{diff.name}: a run before the diff failed")
@@ -392,7 +417,14 @@ class SetCheck:
                 self._say(f"{entry.name}: its clean copy was made after its diff began")
         plants = self._planted_from.setdefault((clean, entry.commit), [])
         plants.append((entry.name, restored.last))
-        return planted
+        subtree = self._subtrees.get((clean, entry.commit))
+        changed = [
+            path.removeprefix(f"{planted}/")
+            for path in _diff_paths(diff.last.output, ("+++ ",))
+            if path.startswith(f"{planted}/")
+        ]
+        in_repo = [f"{subtree}/{path}" if subtree else path for path in changed]
+        return planted, in_repo if subtree is not None else []
 
     def _clean_checks(self) -> None:
         """A restore in the wrong direction leaves both copies planted, and equal. Only a

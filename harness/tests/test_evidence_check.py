@@ -159,10 +159,16 @@ class Link:
         self.record(f"{name}-restored.txt", *command(restored))
         self.entries.append(f"copy {name} {self.commit} {RED_TEXT}")
 
-    def clean_check(self, name: str = "t1-clean", *, second: str = "t1-source-2") -> None:
+    def clean_check(
+        self,
+        name: str = "t1-clean",
+        *,
+        second: str = "t1-source-2",
+        change: tuple[str, str] = ("", ""),
+    ) -> None:
         """Proves after the plants that the clean copy still is its commit."""
         first, self.clean = self.clean, self.copies / second
-        self.source(second)
+        self.source(second, change=change)
         second_copy, self.clean = self.clean, first
         self.record(
             f"{name}.txt", "diff", "-ruN", "-x", "__pycache__", str(first), str(second_copy)
@@ -599,14 +605,37 @@ def test_a_record_without_the_tree_after_its_run_is_a_violation(link):
 
 def test_each_red_made_before_the_head_is_named_with_what_changed(link):
     link.plant("t1-old")
-    link.write(SOURCE, "total = 5\n")
+    link.write("web/app.js", "let a = 5\n")
     link.commit = link.committed("a fix")
     link.plant("t1-new")
 
     result = link.reds()
 
-    _says(result, 0, "NOTE: made at", "api/orders.py", "t1-old")
+    _says(result, 0, "NOTE: made at", "web/app.js", "t1-old")
     assert "t1-new" not in result.stdout
+
+
+def test_a_plant_whose_planted_file_changed_since_is_a_violation(link):
+    link.plant("t1-old")
+    old = link.commit
+    link.write(SOURCE, "total = 1\nmore = 0\n")
+    link.commit = link.committed("a fix")
+
+    _says(link.reds(), 1, f"t1-old: {SOURCE}, which it planted, changed after {old[:8]}")
+
+    link.entries[0] = f"unclaimed t1-old - {SOURCE} changed; replaced by t1-new"
+    link.plant("t1-new")
+    _says(link.reds(), 0)
+
+
+def test_a_copy_plant_whose_planted_file_changed_since_is_a_violation(link):
+    link.source()
+    link.plant_in_copy()
+    link.clean_check()
+    link.write(SOURCE, "total = 1\nmore = 0\n")
+    link.committed("a fix")
+
+    _says(link.reds(), 1, f"t1-copy: {SOURCE}, which it planted, changed after {link.commit[:8]}")
 
 
 def test_a_base_red_before_its_fix_has_a_note_of_its_own(link):
