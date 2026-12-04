@@ -253,7 +253,9 @@ wave while running nothing:
 - **A gate's red text is copied from a measured red, never typed.** Run the red — at the base,
   or under the row's mutation — and copy the line the runner printed. A line written from the
   test's source drops what the runner adds: one row named an assertion without the runner's
-  `assert ` prefix and was rewritten at close.
+  `assert ` prefix and was rewritten at close. pytest 9 prints `DID NOT RAISE` with the bare class
+  name, where older versions printed `<class '…'>`: match the bare name, or a pattern that takes
+  both forms, such as `DID NOT RAISE .*\bConflict\b`.
 - **A file-count forecast counts the files the plan creates.** A gate that reports how many
   files it checked (a type checker's "N source files", a linter's file total) moves with every
   `Create:` inside its scope, support modules and test helpers included. One wave missed that
