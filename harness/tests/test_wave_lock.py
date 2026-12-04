@@ -375,10 +375,10 @@ def test_a_linked_worktree_shares_the_lock_of_the_main_tree(repo, tmp_path, sess
     assert "session-a" in result.stdout
 
 
-def _run_checked(tmp_path: Path, body: str) -> int:
+def _run_checked(tmp_path: Path, body: str, *args: str) -> int:
     (tmp_path / "a_tool.py").write_text(body, encoding="utf-8")
     return subprocess.run(
-        [sys.executable, str(HARNESS / "bin" / "run_checked.py"), "a_tool"],
+        [sys.executable, str(HARNESS / "bin" / "run_checked.py"), "a_tool", *args],
         env={**os.environ, "PYTHONPATH": str(tmp_path)},
         capture_output=True,
         timeout=SUBPROCESS_HANG_BUDGET_SECONDS,
@@ -407,6 +407,33 @@ def test_a_verdict_passes_through(tmp_path, verdict):
 )
 def test_a_tool_that_gives_no_verdict_exits_2(tmp_path, body):
     assert _run_checked(tmp_path, body) == 12
+
+
+ARGPARSE_TOOL = (
+    "import argparse\n"
+    "def main(argv):\n"
+    "    parser = argparse.ArgumentParser()\n"
+    "    parser.add_subparsers().add_parser('copy')\n"
+    "    parser.parse_args(argv)\n"
+    "    return 1\n"
+)
+
+
+@pytest.mark.parametrize("args", [("--help",), ("copy", "-h")])
+def test_a_help_request_exits_10(tmp_path, args):
+    assert _run_checked(tmp_path, ARGPARSE_TOOL, *args) == 10
+
+
+@pytest.mark.parametrize(
+    ("body", "args"),
+    [
+        ("def main(argv): raise SystemExit(2)", ("--help",)),
+        ("def main(argv): raise SystemExit(0)", ("--name", "x")),
+        (ARGPARSE_TOOL, ("--bogus",)),
+    ],
+)
+def test_an_exit_that_is_not_a_help_answer_gives_no_verdict(tmp_path, body, args):
+    assert _run_checked(tmp_path, body, *args) == 12
 
 
 @pytest.mark.parametrize("tool", ["wave-lock", "evidence-check"])
