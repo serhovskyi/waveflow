@@ -1,6 +1,7 @@
 """The mechanical half of an evidence audit. Why a red went red is for a reader."""
 
 import argparse
+import getpass
 import hashlib
 import math
 import os
@@ -50,7 +51,9 @@ PRIVATE = {
     "a token": r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
     "a URL with a password": r"[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@",
     "a private key": r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    "a home path": r"(?<![\w.-])/(?:home|Users)/[^/\s'\"]+",
 }
+NOT_AN_ACCOUNT = frozenset({"root"})
 
 
 @dataclass(frozen=True)
@@ -194,13 +197,20 @@ class SetCheck:
     """Every record the list names, and every red or suite run it should have named."""
 
     def __init__(
-        self, git: Git, records: Records, listed: RecordList, prefix: str, head: str
+        self,
+        git: Git,
+        records: Records,
+        listed: RecordList,
+        prefix: str,
+        head: str,
+        private: "Private",
     ) -> None:
         self._git = git
         self._records = records
         self._listed = listed
         self._prefix = prefix
         self._head = head
+        self._private = private
         self._windows: list[tuple[datetime, datetime, str, str]] = []
         self._sources: dict[tuple[str, str], Run] = {}
         self._planted_from: dict[tuple[str, str], list[tuple[str, Run]]] = {}
@@ -226,9 +236,19 @@ class SetCheck:
         self._overlaps()
         self._unlisted()
         self._older_than_head()
+        self._private_data()
 
     def _say(self, problem: str) -> None:
         self.problems.append(problem)
+
+    def _private_data(self) -> None:
+        """What a build would copy whole into git, read before the build, while a red is
+        still cheap to make again."""
+        for name in self._records.files(self._listed, REDS):
+            if self._records.has(name):
+                data = read_bytes(self._records.path(name))
+                for number, kind in self._private.lines(data):
+                    self._say(f"{name}.txt: line {number} looks like {kind}")
 
     def _read(self, name: str, commit: str) -> Record | None:
         path = self._records.path(name)
@@ -770,14 +790,9 @@ class BuiltFile:
             self._say(f"does not only add lines to {commit[:8]}")
         return True
 
-    def check_private(self, patterns: dict[str, re.Pattern], allowed: list[re.Pattern]) -> None:
-        text = self._data.decode("utf-8", errors="replace")
-        for number, line in enumerate(text.split("\n"), 1):
-            for kind, pattern in patterns.items():
-                for found in pattern.finditer(line):
-                    if not any(allow.fullmatch(found[0]) for allow in allowed):
-                        self._say(f"line {number} looks like {kind}")
-                        break
+    def check_private(self, private: "Private") -> None:
+        for number, kind in private.lines(self._data):
+            self._say(f"line {number} looks like {kind}")
 
     def _say(self, problem: str) -> None:
         self.problems.append(f"{self._path.name}: {problem}")
@@ -826,6 +841,56 @@ class BuiltFile:
         except (OSError, subprocess.SubprocessError) as error:
             raise CannotCheck(f"{argv[0]}: {error}") from error
         return result.stdout, result.returncode != 0
+
+
+class Private:
+    """Private data by pattern: the fixed kinds, this host's own, and the repo's."""
+
+    def __init__(self, config: dict) -> None:
+        kinds = {**PRIVATE, **_host()}
+        self.patterns = {kind: re.compile(pattern) for kind, pattern in kinds.items()}
+        for index, pattern in enumerate(_patterns(config, "private_patterns"), 1):
+            self.patterns[f"the repo's pattern {index}"] = pattern
+        self.allowed = _patterns(config, "private_allow")
+
+    @classmethod
+    def here(cls) -> "Private":
+        config, problem = repo_config.load_checked(os.getcwd())
+        if problem:
+            raise CannotCheck(f".claude/harness.toml is {problem}")
+        return cls(config)
+
+    def lines(self, data: bytes) -> list[tuple[int, str]]:
+        found: list[tuple[int, str]] = []
+        text = data.decode("utf-8", errors="replace")
+        for number, line in enumerate(text.split("\n"), 1):
+            for kind, pattern in self.patterns.items():
+                for match in pattern.finditer(line):
+                    if not any(allow.fullmatch(match[0]) for allow in self.allowed):
+                        found.append((number, kind))
+                        break
+        return found
+
+
+def _host() -> dict[str, str]:
+    """This host's home, account and uid, read when the check runs."""
+    kinds: dict[str, str] = {}
+    home = os.environ.get("HOME", "").rstrip("/")
+    if home:
+        kinds["a home path"] = rf"{PRIVATE['a home path']}|(?<![\w.-]){re.escape(home)}(?![\w.-])"
+    try:
+        account = getpass.getuser()
+    except (OSError, KeyError):
+        account = ""
+    if len(account) >= 3 and account not in NOT_AN_ACCOUNT:
+        kinds["the account name"] = rf"(?<![A-Za-z0-9]){re.escape(account)}(?![A-Za-z0-9])"
+    uid = os.getuid()
+    if uid:
+        kinds["the host uid"] = (
+            rf"(?i:\b[a-z_]*(?:uid|owner|user)[a-z_]*\s*[=:]\s*[\"']?){uid}(?!\d)"
+            rf"|/(?:tmp/[^\s/]*?|run/user/)(?<![\d]){uid}(?!\d)"
+        )
+    return kinds
 
 
 def _names(paths: list[str] | None) -> str:
@@ -892,7 +957,7 @@ def _reds(args: argparse.Namespace) -> int:
     records = Records(args.records)
     git = Git.here()
     listed = RecordList.read(args.list, git).named(args.prefix)
-    check = SetCheck(git, records, listed, args.prefix, git.commit(args.head))
+    check = SetCheck(git, records, listed, args.prefix, git.commit(args.head), Private.here())
     check.run()
     counts = Counter(entry.kind for entry in listed.entries)
     summary = ", ".join(f"{n} {kind}" for kind, n in counts.items())
@@ -919,13 +984,7 @@ def _files(args: argparse.Namespace) -> int:
 
 def _built(args: argparse.Namespace) -> int:
     git = Git.here()
-    config, problem = repo_config.load_checked(os.getcwd())
-    if problem:
-        raise CannotCheck(f".claude/harness.toml is {problem}")
-    private = {kind: re.compile(pattern) for kind, pattern in PRIVATE.items()}
-    for index, pattern in enumerate(_patterns(config, "private_patterns"), 1):
-        private[f"the repo's pattern {index}"] = pattern
-    allowed = _patterns(config, "private_allow")
+    private = Private.here()
     records = Records(args.records)
     listed = RecordList.read(args.list, git).named("")
     commit = git.commit(args.committed) if args.committed else None
@@ -946,7 +1005,7 @@ def _built(args: argparse.Namespace) -> int:
             built.check_copied(expected)
         if commit:
             in_commit.append(built.check_only_adds(commit))
-        built.check_private(private, allowed)
+        built.check_private(private)
         problems += built.problems
     if commit and not any(in_commit):
         raise CannotCheck(f"{commit[:8]} has neither built file; leave out --committed then")

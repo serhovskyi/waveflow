@@ -23,6 +23,11 @@ SUITE = ("sh", "-c", "echo '3 passed'")
 SUITE_COMMAND = "sh -c \"echo '3 passed'\""
 COMPARE = ("diff", "-ruN", "-x", "__pycache__", "{clean}", "{planted}")
 PATTERN = r"^\[evidence-run\]|passed|^image |EXIT="
+ACCOUNT = "wave-test-account"
+HOME = "/srv/wave-test-home"
+HOST = {"LOGNAME": ACCOUNT, "USER": ACCOUNT, "HOME": HOME}
+UID = os.getuid()
+NOT_ROOT = pytest.mark.skipif(UID == 0, reason="uid 0 names no one")
 
 
 class Link:
@@ -184,6 +189,7 @@ class Link:
         return subprocess.run(
             ["bash", str(BIN / "evidence-check"), *args],
             cwd=self.root,
+            env={**os.environ, **HOST},
             capture_output=True,
             text=True,
             timeout=SUBPROCESS_HANG_BUDGET_SECONDS,
@@ -1441,6 +1447,14 @@ def test_a_commit_that_does_not_exist_cannot_be_checked(full):
         ("postgresql://app:hunter2@db:5432/shop", "a URL with a password"),
         ("-----BEGIN OPENSSH PRIVATE KEY-----", "a private key"),
         ("customer: Smith", "the repo's pattern"),
+        ("/home/someone/projects/shop", "a home path"),
+        ("/Users/someone/shop", "a home path"),
+        (f"CHROME_BIN={HOME}/.cache/chrome", "a home path"),
+        (f"/tmp/pytest-of-{ACCOUNT}/x", "the account name"),
+        pytest.param(f"OWNER={UID}:{UID}", "the host uid", marks=NOT_ROOT),
+        pytest.param(f"uid={UID}({ACCOUNT}x)", "the host uid", marks=NOT_ROOT),
+        pytest.param(f"/tmp/claude-{UID}/scratch", "the host uid", marks=NOT_ROOT),
+        pytest.param(f"/run/user/{UID}/bus", "the host uid", marks=NOT_ROOT),
     ],
 )
 def test_private_data_is_a_violation_and_is_not_printed(full, private, kind):
@@ -1460,6 +1474,40 @@ def test_private_data_is_a_violation_and_is_not_printed(full, private, kind):
     assert found
     assert all(f" looks like {kind}" in line for line in found)
     assert private not in result.stdout
+
+
+def test_private_data_in_a_red_is_a_violation_of_reds_before_any_build(full):
+    full.red("t3-leak", text=f"{RED_TEXT} {HOME}/.cache")
+    full.entries.append(f"base t3-leak {full.commit} {RED_TEXT}")
+
+    result = full.reds()
+
+    assert result.returncode == 1, result.stdout
+    found = result.stdout.split("\nNOTE:")[0].splitlines()[1:]
+    assert found
+    assert all("t3-leak-red.txt: line " in line for line in found)
+    assert all(line.endswith(" looks like a home path") for line in found)
+    assert HOME not in result.stdout
+
+
+def test_an_unclaimed_red_is_not_scanned_by_reds(full):
+    full.red("t3-leak", text=f"{RED_TEXT} {HOME}/.cache")
+    full.entries.append("unclaimed t3-leak - it printed a home path; replaced by nothing")
+
+    _says(full.reds(), 0)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [f"{ACCOUNT}s and more", f"uid={UID}0", "users: 3", f"/srv/wave-test-homes/{UID}x"],
+    ids=["longer-word", "longer-number", "no-uid", "longer-home"],
+)
+def test_what_only_resembles_the_host_is_not_private(full, text):
+    full.red("t3-near", text=f"{RED_TEXT} {text}")
+    full.entries.append(f"base t3-near {full.commit} {RED_TEXT}")
+    full.build()
+
+    _says(full.built(), 0)
 
 
 def test_an_allowed_match_is_not_private(full):

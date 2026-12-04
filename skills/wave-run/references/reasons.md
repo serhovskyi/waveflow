@@ -68,6 +68,11 @@ the controller reads back. One commit per task still put every record into git, 
 evidence outgrew the code. Records are local now, and only the controller commits under
 the evidence directory (WAVE rule 5).
 
+The private-data line in `reds` exists because a scan only at the build comes after the final
+audit. A scratch path with the host's account name reached two restore records, home paths
+and the host uid reached thirteen more, and a sign-up token reached a cause record; each
+time only the final auditor's eye caught it, and 25 plants were made again at the close.
+
 The plant-tool line exists because hand-made plants kept failing their audit on form, not on
 substance: a `git status` out of order, a second diff record, a runner behind a pipe, a cause
 record taken at another commit, a scratch path that named the host. One link ended with 233

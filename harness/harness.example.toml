@@ -59,8 +59,9 @@ runners = ["./manage.py test", "make check-api"]
 runners = ["test-api", "test-web"]
 # Paths whose HEAD objects and porcelain open every evidence-run, root-relative.
 key_paths = ["api", "web", "compose.yml"]
-# What `evidence-check built` refuses besides emails, tokens, URLs with a password and private
-# keys, and the whole matches that are not private.
+# What `evidence-check reds` and `built` refuse besides emails, tokens, URLs with a password,
+# private keys, home paths and this host's $HOME, account name and uid (read when they run), and
+# the whole matches that are not private.
 private_patterns = ["customer: \\w+"]
 private_allow = ["[a-z]+@example\\.(?:com|invalid)"]
 

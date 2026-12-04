@@ -378,8 +378,10 @@ For each task, in order, one at a time:
    ```
 
    It checks that each red's records are all there and were written by the runner, with their
-   exit, red text, key, order, plant and restore, and that no red or suite run is missing from
-   the list. Its notes are for you and the auditor. They name the reds made before the head, and
+   exit, red text, key, order, plant and restore, that no red or suite run is missing from
+   the list, and that no record a build copies whole holds private data: an email, a token, a
+   home path, or this host's account name or uid. A record cannot be edited, so a private hit
+   is a red made again without it, or the owner's decision. Its notes are for you and the auditor. They name the reds made before the head, and
    the files that changed since. **A red is stale when its gate, the code it tests or a helper
    either uses changed after it: repeat it before the audit.** Once the new red is audited, the
    old line becomes `unclaimed <old> - replaced by <new>`. **After `docs(evidence): <link>`, no
