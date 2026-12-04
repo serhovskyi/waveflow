@@ -406,8 +406,9 @@ For each task, in order, one at a time:
    claims more than is shown, with nothing resting on it, comes back as HOLDS with a **Report
    limits** section. Copy each limit word for word into the ledger and into the link's final
    report, and go on. **The auditor decides what is a limit, never you.** Save the verdict, with
-   the model that gave it, as `task-<n>-audit.md` next to the ledger. A task that claims no gate
-   gets no audit.
+   the model that gave it, as `task-<n>-audit.md` next to the ledger, and each later audit of the
+   task as `task-<n>-audit-<k>.md` (`k` from 2): **every verdict is in its file before the next
+   step**, and none overwrites another. A task that claims no gate gets no audit.
 
 6. **You check that every required record exists; you do not repeat the ones that count.**
    List them yourself, never from the report: profile § Suites' per-task set, applied to
@@ -523,10 +524,14 @@ prove read-only comes back UNPROVEN with the command, and running that command i
    dir>/records.list --prefix t<n>- --head <link head>` names the reds that are read again.
    Neither you nor the implementer chooses them.
 3. Dispatch the auditor with **`final audit`** in the prompt, and the ledger, `records.list`,
-   the check's output and the samples, the report files, every `task-<n>-audit.md` with the
+   the check's output and the samples, the report files, every `task-<n>-audit*.md` with the
    model that gave it, this link's gate rows (`gate-rows … --link <link>`), the link's commit
    range and `$R` — **not** the review-package diff. Its agent file says what it reads in full and what it samples. A repo
    without the tool has the auditor read everything.
+4. Save its verdict, with the model that gave it, as `final-audit.md` next to the ledger before
+   anything else, and every re-audit, after a fix or a dispute, as `final-audit-<k>.md` (`k`
+   from 2). Copy its Report limits word for word into the ledger and the link's final report.
+   A verdict that is only in a reply is lost with the session, and its limits with it.
 
 **The files for git.** Once the evidence audit holds on the final records and nothing is left to
 fix, build them as WAVE rule 5 says. Take the record names from `evidence-check files`, and then:

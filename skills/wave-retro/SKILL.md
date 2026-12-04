@@ -24,7 +24,7 @@ write "be careful" anywhere.**
      (`<wave>-HANDOFF-*.md`) are deleted when the wave closes, so read them from the commit
      before that deletion;
    - each link's ledger `.superpowers/sdd/<wave>-<link>/progress.md` and the
-     `task-<n>-review.md`, `task-<n>-audit.md` and `final-review-*.md` beside it, and the
+     `task-<n>-review.md`, `task-<n>-audit*.md`, `final-review-*.md` and `final-audit*.md` beside it, and the
      registry `.superpowers/sdd/<wave>/wave.md`;
    - `git log` of the wave's range: fix rounds, reverts.
 

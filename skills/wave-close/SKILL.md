@@ -74,7 +74,8 @@ built from those recommendations:
 - file an issue for a specific one
 
 A fix made here goes through `wave-run`'s "The end of a link": its diff is reviewed, its reds are
-repeated and audited when it touches a gate, and each suite whose inputs it moved runs again.
+repeated and audited when it touches a gate, each audit verdict saved in its own file next to the
+ledger before the next step, and each suite whose inputs it moved runs again.
 
 Whatever is deferred is written into the registry **with the link that produced it**, so
 the post-wave prompt is later assembled from a record rather than from memory.
