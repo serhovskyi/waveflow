@@ -58,6 +58,8 @@ goes here only when it is about this repo's stack.
   shop-web-1 shop-db-1`. Its lines match `^image sha256:`.
 - **Busy check:** `scripts/busy-check`. It also runs `wave-lock check`, and any exit but 0 and 1
   there makes it exit 2.
+- **Plant tool:** `evidence-plant`. An api red that runs through the image rebuilds it with
+  `--rebuild 'docker compose up -d --build api'`.
 - **Lock:** `wave-lock`; `[lock] path = ".local/wave.lock"`.
 - **Code copy:** the source command is `bash -c "set -o pipefail; git archive <full commit>:api |
   docker compose exec -T api sh -c 'mkdir <clean> && tar -x -C <clean>'"`, with `<clean>` and

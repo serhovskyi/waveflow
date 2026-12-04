@@ -68,6 +68,12 @@ the controller reads back. One commit per task still put every record into git, 
 evidence outgrew the code. Records are local now, and only the controller commits under
 the evidence directory (WAVE rule 5).
 
+The plant-tool line exists because hand-made plants kept failing their audit on form, not on
+substance: a `git status` out of order, a second diff record, a runner behind a pipe, a cause
+record taken at another commit, a scratch path that named the host. One link ended with 233
+`unclaimed` lines and spent most of its close redoing plants. One call in a fixed order makes
+none of those.
+
 The plain-`cp` half exists because `cp -p` brings back a file's old mtime, and a server
 that reloads on a newer mtime keeps running the plant. `cmp` and `git diff` still read
 clean, and the server still answers.

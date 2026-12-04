@@ -1,0 +1,11 @@
+#!/bin/bash
+# Usage: evidence-plant tree | copy  (each with --help)
+# 0: the plant went red for its reason and is restored. 1: it ran and is restored, but claims
+# nothing; the `records.list` line it prints is an `unclaimed` one. 2: it did not run, or a
+# restore failed, which its first line says. Any other code is also "did not run".
+python3 "$(dirname "$(readlink -f "$0")")/run_checked.py" evidence_plant "$@"
+case $? in
+  10) exit 0 ;;
+  11) exit 1 ;;
+  *) exit 2 ;;
+esac

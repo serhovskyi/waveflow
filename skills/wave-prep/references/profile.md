@@ -74,6 +74,9 @@ must never run together on this host, settings that turn a warning into a failur
 - **Busy check:** `<command>` — exits 0 when nothing else runs, 1 when something does, 2 when it
   cannot tell. It also asks the lock, and an unreadable lock is never free. It runs before each
   suite and each plant. Or `none`.
+- **Plant tool:** `evidence-plant` (wave-harness), which runs each plant in one fixed order and
+  writes records that `evidence-check reds` accepts, or `none`: then plants follow the manual
+  steps of `wave-run`'s reply contract.
 - **Lock:** `wave-lock` (wave-harness), with `[lock] path` in the main tree's `harness.toml` in
   an ignored directory, or `none`.
 - **Code copy:** the source command, which makes a clean copy from tracked files only, in a new
