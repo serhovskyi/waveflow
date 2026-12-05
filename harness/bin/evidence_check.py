@@ -161,6 +161,10 @@ class RecordList:
     def of(self, kinds: tuple[str, ...]) -> list[Entry]:
         return [entry for entry in self.entries if entry.kind in kinds]
 
+    def unclaimed(self) -> frozenset[str]:
+        parts = ("", "-diff", "-red", "-cause", "-restored")
+        return frozenset(entry.name + part for entry in self.of(("unclaimed",)) for part in parts)
+
 
 class Records:
     def __init__(self, directory: Path) -> None:
@@ -771,7 +775,8 @@ class BuiltFile:
         self._path = path
         self._records = records
         self._data = read_bytes(path)
-        self.copied: list[str] = []
+        self._builds: list[tuple[int, list[str]]] = []
+        self._committed = 0
         self.problems: list[str] = []
 
     def check_builds(self, pattern: str | None, excerpts: list[str]) -> None:
@@ -794,14 +799,20 @@ class BuiltFile:
                 return
             if failed or tail[1] != b"0":
                 self._say(f"build {number} failed")
-            self.copied += names
             at = tail.end()
+            self._builds.append((at, names))
 
-    def check_copied(self, expected: list[str]) -> None:
-        if self.copied == expected:
+    def check_copied(self, expected: list[str], unclaimed: frozenset[str]) -> None:
+        """The committed builds cannot change: they may copy records unclaimed since."""
+        old = [name for end, names in self._builds if end <= self._committed for name in names]
+        new = [name for end, names in self._builds if end > self._committed for name in names]
+        kept = [name for name in old if name not in unclaimed]
+        rest = [name for name in expected if name not in kept]
+        if kept == [name for name in expected if name in kept] and new == rest:
             return
-        missing = [name for name in expected if name not in self.copied]
-        extra = [name for name in self.copied if name not in expected]
+        copied = kept + new
+        missing = [name for name in expected if name not in copied]
+        extra = [name for name in copied if name not in expected]
         self._say(
             f"the records are not the list's, in its order; missing: {_names(missing)}; "
             f"not listed: {_names(extra)}"
@@ -818,7 +829,9 @@ class BuiltFile:
         old = self._git.output("show", f"{commit}:{relative}")
         if old is None:
             raise CannotCheck(f"git show {commit[:8]}:{relative} failed")
-        if not self._data.startswith(old):
+        if self._data.startswith(old):
+            self._committed = len(old)
+        else:
             self._say(f"does not only add lines to {commit[:8]}")
         return True
 
@@ -1033,10 +1046,11 @@ def _built(args: argparse.Namespace) -> int:
             continue
         built = BuiltFile(git, path, records)
         built.check_builds(pattern, args.excerpt if pattern is None else [])
-        if not built.problems:
-            built.check_copied(expected)
+        made_again = not built.problems
         if commit:
             in_commit.append(built.check_only_adds(commit))
+        if made_again:
+            built.check_copied(expected, listed.unclaimed())
         built.check_private(private)
         problems += built.problems
     if commit and not any(in_commit):

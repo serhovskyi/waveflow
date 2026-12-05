@@ -1450,6 +1450,47 @@ def test_the_close_only_adds_lines(full):
     )
 
 
+def _replanted_after_the_evidence_commit(full: Link) -> str:
+    full.build()
+    link_end = full.committed("docs(evidence)")
+    full.write(SOURCE, "total = 1\nmore = 0\n")
+    full.commit = full.committed("a fix")
+    full.entries = [
+        f"unclaimed {name} - {SOURCE} changed; replaced by t1-new"
+        if (name := entry.split()[1]) in ("t1-plant", "t1-copy")
+        else entry
+        for entry in full.entries
+    ]
+    full.plant("t1-new")
+    return link_end
+
+
+def _appended(full: Link, *names: str) -> None:
+    paths = [str(full.records / f"{name}.txt") for name in names]
+    full.record("reds.txt", "cat", *paths, into=full.git_files)
+
+
+def test_a_red_planted_again_after_the_evidence_commit_keeps_its_old_build(full):
+    link_end = _replanted_after_the_evidence_commit(full)
+    _appended(full, *(f"t1-new-{part}" for part in PARTS))
+
+    _says(full.built("--committed", link_end), 0)
+    _says(full.built(), 1, "reds.txt: the records are not the list's", "t1-plant-diff", total=1)
+
+
+def test_an_unclaimed_red_in_a_build_after_the_evidence_commit_is_a_violation(full):
+    link_end = _replanted_after_the_evidence_commit(full)
+    _appended(full, *(f"t1-{red}-{part}" for red in ("plant", "new") for part in PARTS))
+
+    _says(
+        full.built("--committed", link_end),
+        1,
+        "reds.txt: the records are not the list's",
+        "not listed: t1-plant-diff, t1-plant-red, t1-plant-restored",
+        total=1,
+    )
+
+
 def test_the_record_of_a_clean_copy_goes_into_the_reds(full):
     listed = full.check("files", *full.lists(), "--kind", "reds").stdout
 

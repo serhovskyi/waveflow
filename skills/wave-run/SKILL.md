@@ -111,7 +111,9 @@ with its row's exact paths. Check the records together, after the last suite, wi
 environment record. `reds` only notes a change that was in the tree during a green suite; this
 call decides whether it was on the suite's own paths. When it was, the suite runs again under a
 new name, and the first record becomes `unclaimed` (but never after the evidence commit: step 5
-below). If `reds` showed an overlap with it, first write that into the ledger. Everything that
+below). The one exception is a red whose planted file changed after that commit: it is planted
+again under a new name, its old line becomes `unclaimed`, and the close appends the new records
+while the committed builds keep the old ones. If `reds` showed an overlap with it, first write that into the ledger. Everything that
 overlapped is then proven again, alone: a suite is run again, a red is repeated and audited, and a
 `base` red gets a plant at the head. Only then do the old lines become `unclaimed`.
 
