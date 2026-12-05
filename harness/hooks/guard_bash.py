@@ -146,6 +146,7 @@ HEREDOC = re.compile(
 )
 PUNCTUATION = "();<>|&\n"
 SEPARATOR_CHARS = set("();|&\n")
+CONTINUATION = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
 SEPARATORS = ("&&", "||", ";", "|", "&", "\n", "(", ")")
 
 
@@ -156,6 +157,13 @@ def strip_heredocs(command: str) -> str:
     once lost its second command with the body.
     """
     return HEREDOC.sub(lambda m: f"<<{m.group(2)}{m.group('opener')}", command)
+
+
+def join_continuations(command: str) -> str:
+    """Bash drops an unescaped backslash-newline before it splits words. Kept, the lexer
+    reads it as an escaped newline, a separator, and `docker compose exec svc \\<newline>
+    pytest` became a host `pytest` on a line of its own."""
+    return CONTINUATION.sub(r"\1", command)
 
 
 def split_tokens(text: str) -> list[str]:
@@ -197,7 +205,7 @@ def segments(command: str) -> list[list[str]]:
     out: list[list[str]] = []
     current: list[str] = []
     in_comment = False
-    for token in split_tokens(strip_heredocs(command)):
+    for token in split_tokens(join_continuations(strip_heredocs(command))):
         if in_comment and not ("\n" in token and is_separator(token)):
             continue
         in_comment = False

@@ -29,6 +29,8 @@ def warned(output: dict) -> bool:
     "command",
     [
         "git status\ngit push",
+        "git status \\\\\ngit push",
+        "echo a \\\n&& git push",
         "cd repo\ngit reset --hard",
         "echo a#b; git push",
         "curl http://x/#frag; git push",
@@ -89,6 +91,11 @@ def test_a_host_only_runner_is_refused_behind_a_launcher_or_beside_a_marker(conf
     """rule: host-only-runner. A container marker in another segment, and a launcher in
     front of the program, each ran the runner on the host once."""
     assert verdict(bash(command)) == "deny", command
+
+
+def test_a_container_runner_continued_on_the_next_line_is_allowed(configured):
+    """rule: host-only-runner. A backslash-newline joins the two lines into one command."""
+    assert verdict(bash("docker compose exec -T backend \\\n  pytest -q")) == ""
 
 
 def test_a_launcher_whose_program_is_not_host_only_is_allowed(configured):
