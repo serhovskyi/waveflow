@@ -118,6 +118,34 @@ EVIDENCE INCOMPLETE and cost close rounds. Run per task in the next two, it retu
 INCOMPLETE four times, each filled before the next task began; the final audit still
 found one row.
 
+The red-before line exists because the proof of a new test used to be a plant made after the
+code: one link made 37 hand plants after the fact, 20 of them for tests whose first run against
+the unchanged code would have been the same red for no extra agent, and each plant then cost a
+review and an audit. Its record is a `base` line because the tool already accepted a red on code
+not yet fixed, with a note for the test in its tree; the porcelain rule exists because that note
+cannot tell a test from a code path, and a `base` red whose tree held the code under test is a
+plant without its diff.
+
+The mutation line exists because the plants that found a redundant guard, an untested clause and
+an unproven unlock half took three rounds by hand, and a mutation tool over the two files found
+all three in one run; the tool's run is scoped to the task's changed files because one whole file
+ran 18 minutes and another 41, while the lines one wave changed in both ran 5. Survivors are read
+on the changed lines only, because every other survivor is a debt of an earlier task, not a gap of
+this one; an accepted one is named with its line so that the audit can read the reason.
+
+The index line exists because "who calls this" was answered by grep, one file at a time, in every
+dispatch, while a derived index answered it in one lookup; and because the index of one repo had
+carried no edges for weeks, and nobody said which source they had used.
+
+The plant-round paragraph exists because a round of 20 plants got two full reads: the reviewer
+read every mutation for its axis and realism, and the auditor read every diff and cause for its
+plant and its reason; both held on 19 of 20, and the one finding was the reviewer's, on a
+mutation the plan had named. One replanted case then cost three agents. The reviewer now reads
+only the deviations, where a judgment of realism has no other seat, and the auditor samples: a
+third with a floor of four, because the mechanical half already checks every plant's form, and the
+final audit draws a second, independent sample at the link head. What this gives up is named: a
+wrong-axis plant that the plan itself named is caught by one of two draws, not by a read.
+
 An implementer's record counts only after `evidence-check run` (step 6), because "lint clean" was once a claim,
 not a reading, and one implementer typed headers and exit codes into six records by hand.
 The check compares each record with its raw log, its commit, its tree and its command. The
