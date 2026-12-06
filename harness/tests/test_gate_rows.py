@@ -9,11 +9,11 @@ import pytest
 from harness_support import HARNESS, SUBPROCESS_HANG_BUDGET_SECONDS
 
 GATE_ROWS = HARNESS.parent / "skills" / "wave-prep" / "scripts" / "gate-rows"
-HEADER = "| task | gate | form | red text | how it stays silent |"
-LINE = "|---|---|---|---|---|"
-FIRST = "| l1/T1 | layers | pytest | `assert 1 \\| 2` | a moved file |"
-SHARED = "| l1/T1, l2/T2 | wire | vitest | `expected 3` | a mock |"
-SECOND = "| l2/T1 | roster | vitest | `missing key` | a path scope |"
+HEADER = "| task | gate | form | proof | red text | how it stays silent |"
+LINE = "|---|---|---|---|---|---|"
+FIRST = "| l1/T1 | layers | pytest | red-before | `assert 1 \\| 2` | a moved file |"
+SHARED = "| l1/T1, l2/T2 | wire | vitest | plant: waits | `expected 3` | a mock |"
+SECOND = "| l2/T1 | roster | vitest | mutation | `missing key` | a path scope |"
 PLAN = "# Plan\n\n### Task 1: one\n\ntext\n\n### Task 2: two\n\ntext\n"
 
 
@@ -91,12 +91,13 @@ def test_a_task_of_the_plan_without_rows_says_so(wave):
 
 
 def test_rows_of_two_tables_come_under_their_own_headers(wave):
-    other = "| task | gate | red text |"
-    wave.write(HEADER, LINE, FIRST, "", other, "|---|---|---|", "| l1/T1 | lint | `E1` |")
+    other = "| task | gate | proof | red text |"
+    row = "| l1/T1 | lint | plant | `E1` |"
+    wave.write(HEADER, LINE, FIRST, "", other, "|---|---|---|---|", row)
 
     lines = wave.rows(*wave.plans, "--task", "l1/T1").stdout.splitlines()
 
-    assert lines == [HEADER, LINE, FIRST, "", other, "|---|---|---|", "| l1/T1 | lint | `E1` |"]
+    assert lines == [HEADER, LINE, FIRST, "", other, "|---|---|---|---|", row]
 
 
 def test_a_table_inside_a_code_block_is_not_a_table(wave):
@@ -186,3 +187,33 @@ def test_a_plan_without_a_wave_document_is_an_error(wave):
     )
 
     assert (result.returncode, result.stdout) == (2, "")
+
+
+@pytest.mark.parametrize(
+    "proof",
+    ["", "planted", "plant:", "plant:keyboard", "red before", "Plant: keyboard"],
+)
+def test_a_row_whose_proof_is_none_of_the_three_stops_the_check(wave, proof):
+    row = f"| l2/T2 | roster | vitest | {proof} | `missing key` | a path scope |"
+    wave.write(HEADER, LINE, FIRST, row)
+
+    _refused(wave.rows(), "row 2: the proof")
+    _refused(wave.rows(*wave.plans, "--task", "l1/T1"), "row 2: the proof")
+
+
+def test_a_table_without_a_proof_column_is_an_error(wave):
+    header = "| task | gate | form | red text | how it stays silent |"
+    row = "| l1/T1 | layers | pytest | `assert 1` | a moved file |"
+    wave.write(header, "|---|---|---|---|---|", row)
+
+    _refused(wave.rows(), "no proof column")
+
+
+def test_a_proof_cell_is_read_by_its_header_not_its_position(wave):
+    header = "| task | proof | gate | red text |"
+    wave.write(header, "|---|---|---|---|", "| l1/T1 | plant: navigation | layers | `a \\| b` |")
+
+    result = wave.rows(*wave.plans, "--task", "l1/T1")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[-1] == "| l1/T1 | plant: navigation | layers | `a \\| b` |"

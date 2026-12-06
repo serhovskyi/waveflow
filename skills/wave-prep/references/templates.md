@@ -131,15 +131,19 @@ stops being evidence. Name the cause and ask.
 
 ## Gates this wave moves
 
-| task | gate | form | red text | how it stays silent |
-|---|---|---|---|---|
+| task | gate | form | proof | red text | how it stays silent |
+|---|---|---|---|---|---|
 
 This table is the only source of a gate row. A plan, brief or report points here and never
 repeats a row. `task` is where the row's red is made: `<link>/T<n>`, several separated by
-commas, never empty. A red that only the end of the link can make belongs to its verification
-task, so that it is audited before the close. Every row starts with `|`. `wave-prep`'s
-`gate-rows` prints the rows of a task or a link, and the controller pastes them into every
-dispatch that needs them.
+commas, never empty. `proof` is how it is made: `red-before` (the new test against the unchanged
+code, at the task base, before the code), `plant` (a mutation of the finished code; a
+browser-suite row names its risk class, `plant: keyboard`, `plant: navigation` or `plant: waits`)
+or `mutation` (profile § Mutation's tool over the task's changed files). A red that only the end
+of the link can make belongs to its verification task, so that it is audited before the close.
+Every row starts with `|`. `wave-prep`'s `gate-rows` prints the rows of a task or a link, and
+refuses a table whose rows have no proof; the controller pastes them into every dispatch that
+needs them.
 
 Reviewers use their rows as an attention list. One gate file can carry several
 independent pins, and a grep for the filename does not prove you found them all.
@@ -205,7 +209,10 @@ Rules for every link:
    test is not evidence. The exact command is profile § Evidence tooling.
 8. A task that plants a red commits its source first, so the plant's diff shows only the plant
    (`wave-run`'s reply contract). Its records stay in `$R`. A plan step that commits evidence
-   is overridden by rule 5.
+   is overridden by rule 5. A `red-before` red is the opposite order: the test is written first
+   and run at the task base, with the new test as the only change in the tree, before any code;
+   its one record is `<red>-red.txt`, keyed to the task base, listed as `base`. A `mutation` row
+   has one record of the tool's run at the task's commit, listed as `mutation`.
 <then profile § Rules for every link, verbatim, numbered on from 9>
 
 ## Do not

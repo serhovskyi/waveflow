@@ -24,6 +24,10 @@ in both directions.
 
 Not for writing plans. This skill executes nothing and plans nothing.
 
+`references/reasons.md` holds the failures behind some rules here, by section. Read it only
+before you change a rule or when the owner asks why one exists. **A rule without its reason
+next to it is still a rule.**
+
 ## Quick reference
 
 | step | who does it | cost |
@@ -31,6 +35,7 @@ Not for writing plans. This skill executes nothing and plans nothing.
 | 1 discover plans, derive order | you | grep |
 | 2 count structure | `scripts/plan-extract` | zero tokens |
 | 3 probe plans and profile against the tree | `scripts/plan-probe`, `scripts/profile-probe` | zero tokens |
+| 3b refresh the cross-file index | profile § Cross-file index | zero tokens |
 | 4 judge complexity and gates | one subagent per plan | ~60 lines each |
 | 5 write wave documents | you | — |
 | 6 review gate | reviewer subagents, only if needed | — |
@@ -122,15 +127,25 @@ targets, npm scripts. A stale profile is worse than a stale plan: every dispatch
 copies it. A red line is fixed in the profile before the wave documents are written, because
 WAVE.md copies from it.
 
+## Step 3b — refresh the cross-file index
+
+When profile § Cross-file index is not `none`, run its freshness check for the paths the plans
+declare (`plan-extract` lists them). When the index is older than the last commit that touched
+one of them, run the profile's refresh command before step 4, so that every digest reads the
+tree as it is. The index answers "who reads, calls or imports this" in one lookup; a grep over
+the tree answers it one file at a time and misses the dynamic call.
+
 ## Step 4 — one judgment subagent per plan
 
 Dispatch one subagent per plan. It reads the plan in full; you never do. Give it the
-plan path and the extract, and require **at most 60 lines** back in this shape:
+plan path, the extract and, when profile § Cross-file index is not `none`, the index paths for
+its AFFECTED lines, and require **at most 60 lines** back in this shape:
 
 ```
 TASKS: <n>
 MODEL PER TASK: T1 <tier> — <one line why>   (one row per task)
-GATES: <link>/T<n> — <gate file or name> — <form> — <red text> — <how it can stay silent>   (one row per gate the plan touches)
+GATES: <link>/T<n> — <gate file or name> — <form> — <proof> — <red text> — <how it can stay silent>   (one row per gate the plan touches)
+AFFECTED: <file the plan changes> ← <who reads, calls or imports it, from the cross-file index; "no index" when the profile has none>
 EXTERNAL FIXTURES: <task> — <format> — real artifact in hand: yes | no
 PREDICATES: <predicate>   (start conditions, as predicates, not descriptions)
 COLLISIONS: <task or plan> ↔ <task or plan> — <shared file or interface>
@@ -138,6 +153,26 @@ STALE SUSPICIONS: <what looks older than the tree>
 SPEC: <the design spec path the plan cites, or none>
 THIRD EVIDENCE FILE: <its name — its records — the reason the plan gives, or none>
 ```
+
+**The proof column says how the row's red is made**, and `gate-rows` refuses a row without one:
+
+| proof | when | the red |
+|---|---|---|
+| `red-before` | the task adds the test and adds or changes the behaviour it pins | the new test runs against the unchanged code, at the task base, before the code is written |
+| `plant` | the test pins behaviour that already exists; the task is a refactor; or the code makes a red-before impossible (the row says why) | a mutation of the finished code, after the task's commit |
+| `mutation` | the gate is a unit case on a file the task changes, and profile § Mutation names a tool | the tool's run over the task's changed files; every survivor on a changed line is killed or named |
+
+`red-before` is the default: a plant proves the same red for about three agents more (the
+implementer's round, a review and an audit), and the test's own first run proves it for none.
+A browser-suite row gets `plant` only in one of three risk classes, named after a colon:
+`plant: keyboard` (keyboard and accessibility halves), `plant: navigation` (navigation and
+history), `plant: waits` (a wait or locator that could accept any final state). Every other
+browser-suite row is `red-before`. A browser-suite gate with no red-before possible and no risk
+class is a finding for the owner at this step, never a plant at run time.
+
+For every `red-before` row the subagent also checks the task's order: the step that writes the
+test comes before the step that writes the code, in the same task. A test that lands after its
+code, or in a later task, is a finding (fix in place: move the step).
 
 **GATES is checked against the roster, not against memory.** Give each subagent the gate
 roster as it is on disk — the listing commands of profile § Gate roster, run now, their
@@ -147,7 +182,7 @@ The subagent writes the roster to `.superpowers/sdd/<wave>/gates-<link>.md`, out
 60 lines: one row per file it judges to be a gate (a guard, a contract, a ratchet, a
 boundary or an `*_is_armed` file) — `moved` or `not moved`, with the declared plan file
 that moves it or the reason it cannot. A listed file it leaves out is named with a reason. Its GATES section then lists only the `moved` rows, in the WAVE table's
-own shape (`task | gate | form | red text | how it stays silent`), and every one of them goes
+own shape (`task | gate | form | proof | red text | how it stays silent`), and every one of them goes
 into the WAVE's "Gates this wave moves" table, **the only source of a gate row**. The same
 subagent then replaces the rows in its plan with one line, `Gate rows: <wave>-WAVE.md § Gates
 this wave moves`, and changes nothing else there; compare its diff with the table. Then check the
@@ -263,6 +298,14 @@ wave while running nothing:
 - **Every forecast row names two records, its before and its after.** A row that cannot name
   both is removed. In one link an auditor could not prove a row, because its before figure
   stood only in the plan.
+- **A `plant` row for a browser-suite gate names its risk class**, and a `red-before` row's task
+  writes its test before its code. A plant round is the costliest proof there is: one measured
+  round of 20 vitest plants ran 7 minutes and then cost three agents per replanted case; each
+  browser-suite plant cost about two minutes of rebuilds. The proof column is where that cost is
+  decided, and it is decided here, not by the implementer.
+- **A `mutation` row exists only when profile § Mutation names a command**, and only for a unit
+  gate on a file the task changes. The tool proves the changed lines; a test stub or a guard with
+  two sites is still a hand plant, because no mutation operator expresses it.
 - **A changed rule is searched for by its subject, not by its old words.** For each rule a plan
   changes (a limit, a default, a step, a cost), search the decision records and rule documents
   for its subject, and read each one that mentions it. The findings list them, or say `none`:
@@ -301,6 +344,7 @@ whole of "start the wave"; there is no separate starter document.
 | Probing every plan against today's tree | executed links report their own moves as defects |
 | Copying the model table into each link prompt | two sources for one fact |
 | A gate row left in a plan as well as in the WAVE | two red texts for one gate, and one of them is wrong |
+| A gate row without a proof, or a browser plant without its class | the implementer decides the proof at run time, and picks the plant |
 | Filing issues for what the review found | no issue is created without the owner's answer |
 
 ## Red flags

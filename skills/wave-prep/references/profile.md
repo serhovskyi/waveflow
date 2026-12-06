@@ -111,6 +111,20 @@ pending migration, not only whether there is one.>
 filter is parsed, which flag selects nothing, which output is coloured and breaks a grep.
 One bullet each, with the measurement.>
 
+## Mutation
+
+<The mutation-testing command for the unit suite, scoped to the files a task changed: its exact
+form, how `--mutate` takes the files of `git diff --name-only <task base>..HEAD` (production
+files only, never tests), where its incremental file and report live (both ignored by git), and
+the file whose report `evidence-check mutation` reads. Or `none`: then every unit gate is a
+red-before or a hand plant.>
+
+## Cross-file index
+
+<The index that answers "who reads, calls or imports this" without a grep: its path per layer,
+a read-only freshness check that compares it with the last commit touching a set of paths, and
+the command that refreshes it. Or `none`.>
+
 ## Gate roster
 
 The commands `wave-prep` runs to list every gate file for its judgment subagents:

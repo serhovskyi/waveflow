@@ -2,9 +2,12 @@
 """Print the rows of a wave's gate table that belong to one task or one link, word for word.
 
 The table in WAVE.md is the only source of a gate row. Its first column, `task`, holds the
-row's tasks as `<link>/T<n>`, separated by commas. Every call checks the
+row's tasks as `<link>/T<n>`, separated by commas. Its `proof` column says how the row's red is
+made: `red-before` (the new test runs against the unchanged code first), `plant` (a mutation of
+the finished code; a browser-suite row names its risk class after a colon, `plant: keyboard`)
+or `mutation` (the profile's mutation tool over the task's changed files). Every call checks the
 whole table, because a row that names no task, or a task that does not exist, would reach no
-implementer.
+implementer, and a row without a proof is a red nobody plans.
 
 usage:
   gate-rows WAVE.md --plan LINK=PLAN...                  check the table against every plan
@@ -30,7 +33,9 @@ SECTION = "## Gates this wave moves"
 FENCE = re.compile(r"^\s*(```|~~~)")
 DIVIDER = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+$")
 FIRST_CELL = re.compile(r"^\|((?:\\.|[^|\\])*)\|")
+CELL = re.compile(r"(?:\\.|[^|\\])*")
 TASK = re.compile(r"^([\w.-]+)/(T[1-9]\d*)$")
+PROOF = re.compile(r"^(red-before|mutation|plant(?:: \S.*)?)$")
 
 
 class GateRowsError(Exception):
@@ -96,12 +101,44 @@ def read_tables(lines):
         cell = FIRST_CELL.match(header)
         if cell is None or cell[1].strip().lower() != "task":
             raise GateRowsError(f"a gate table has no task column first: {header}")
+        if "proof" not in [name.lower() for name in cells(header)]:
+            raise GateRowsError(f"a gate table has no proof column: {header}")
         if len(rest) < 2 or not DIVIDER.match(rest[0]):
             raise GateRowsError(f"a gate table has no divider or no rows: {header}")
         tables.append((header, rest[0], rest[1:]))
     if not tables:
         raise GateRowsError("there is no gate table")
     return tables
+
+
+def cells(row):
+    """The cells of a table line, with the backslash escapes of a `\\|` kept."""
+    inner = row.strip()
+    if inner.startswith("|"):
+        inner = inner[1:]
+    if inner.endswith("|") and not inner.endswith("\\|"):
+        inner = inner[:-1]
+    found, start = [], 0
+    while True:
+        cell = CELL.match(inner, start)
+        found.append(cell.group().strip())
+        start = cell.end()
+        if start >= len(inner):
+            return found
+        start += 1
+
+
+def row_proof(number, header, row):
+    names = [name.lower() for name in cells(header)]
+    values = cells(row)
+    where = names.index("proof")
+    if where >= len(values) or not values[where]:
+        raise GateRowsError(f"row {number}: the proof cell is empty: {row}")
+    if PROOF.match(values[where]) is None:
+        raise GateRowsError(
+            f"row {number}: the proof is not red-before, plant[: <risk class>] or mutation: "
+            f"{values[where]}"
+        )
 
 
 def check_task(name, plans):
@@ -142,6 +179,7 @@ def answer(args):
         for row in rows:
             number += 1
             names = row_tasks(number, row, plans)
+            row_proof(number, header, row)
             if args.task in names or args.link in {name.split("/")[0] for name in names}:
                 mine.append(row)
         if mine:

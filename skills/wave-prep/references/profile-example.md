@@ -93,6 +93,23 @@ group — and the run reported 0 failed, EXIT=0.
   `docker compose exec`, or it counts zero runs.
 - Page frames for the final review: 1280 and 375 px, light and dark.
 
+## Mutation
+
+- **Command:** `docker compose exec -T web npx stryker run --incremental --mutate <files>`,
+  `<files>` the `web/src/**` production files of `git diff --name-only <task base>..HEAD`, comma
+  separated; `web/stryker.config.json` holds the runner and the reporters.
+- **Report:** `web/reports/mutation/mutation.json`, for `evidence-check mutation --root web`.
+  `web/.stryker-tmp/` and `web/reports/` are ignored by git.
+- Measured once: a 260-line module alone ran 18 minutes; the 17 ranges one wave changed in two
+  files ran 5 minutes. Scope to the changed files, never to a layer.
+
+## Cross-file index
+
+- **Paths:** `api/graph/index.json`, `web/graph/index.json`.
+- **Freshness:** `[ "$(git log -1 --format=%ct -- <paths>)" -lt "$(stat -c %Y web/graph/index.json)" ]`
+  exits 0 when the index is newer than the last commit touching `<paths>`.
+- **Refresh:** `make graph` (the extractor runs on the host; the one host command `CLAUDE.md` allows).
+
 ## Gate roster
 
     ls web/src/__guards__/
