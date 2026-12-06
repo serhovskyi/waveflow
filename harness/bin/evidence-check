@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: evidence-check reds | run | files | built | sample  (each with --help)
+# Usage: evidence-check reds | run | files | built | sample | mutation  (each with --help)
 # 0: every check held. 1: a violation was found. 2: the check could not run, which says
 # nothing about the records. Any other code is also "could not run".
 python3 "$(dirname "$(readlink -f "$0")")/run_checked.py" evidence_check "$@"

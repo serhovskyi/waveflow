@@ -2,6 +2,7 @@
 cannot drift from the format it checks. Each violation case breaks one thing in a good set."""
 
 import copy
+import json
 import os
 import re
 import shlex
@@ -1644,4 +1645,110 @@ def test_a_sample_of_nothing_exits_2(full):
         full.check("sample", *full.lists(), "--prefix", "t9-", "--head", full.commit),
         2,
         "NOT CHECKED",
+    )
+
+
+def test_a_sample_takes_its_share_and_floor_from_the_call(link):
+    for n in range(12):
+        link.red(f"t1-red-{n}")
+        link.entries.append(f"base t1-red-{n} {link.commit} {RED_TEXT}")
+    lists = (*link.lists(), "--prefix", "t1-", "--head", link.commit)
+
+    assert len(link.check("sample", *lists).stdout.split()) == 3
+    assert len(link.check("sample", *lists, "--share", "1/3", "--floor", "4").stdout.split()) == 4
+    assert len(link.check("sample", *lists, "--share", "0.5").stdout.split()) == 6
+    refused = link.check("sample", *lists, "--share", "3")
+    assert refused.returncode == 2
+    assert "3 is not between 0 and 1" in refused.stderr
+
+
+# mutation: the tool's run, and the survivors it left on the changed lines
+
+
+def test_a_mutation_record_is_a_finished_run_at_its_commit(link):
+    link.record("t1-mutation.txt", "sh", "-c", "echo 'Mutation score 80' && exit 0")
+    link.entries.append(f"mutation t1-mutation {link.commit} web/app.js")
+
+    result = link.reds()
+
+    assert result.returncode == 0, result.stdout
+    assert result.stdout.startswith("OK: 1 mutation")
+
+
+def test_a_mutation_run_that_did_not_finish_is_a_violation(link):
+    link.record("t1-mutation.txt", "sh", "-c", "echo crashed && exit 1")
+    link.entries.append(f"mutation t1-mutation {link.commit} web/app.js")
+
+    _says(link.reds(), 1, "t1-mutation.txt: EXIT=1, so the run did not finish")
+
+
+def _mutation_report(link, *mutants: tuple[int, str]) -> str:
+    report = {
+        "schemaVersion": "2",
+        "files": {
+            "app.js": {
+                "language": "javascript",
+                "source": "",
+                "mutants": [
+                    {
+                        "id": str(n),
+                        "mutatorName": "ConditionalExpression",
+                        "replacement": "true",
+                        "status": status,
+                        "location": {
+                            "start": {"line": line, "column": 1},
+                            "end": {"line": line, "column": 5},
+                        },
+                    }
+                    for n, (line, status) in enumerate(mutants)
+                ],
+            }
+        },
+    }
+    link.write("web/reports/mutation.json", json.dumps(report))
+    return str(link.root / "web/reports/mutation.json")
+
+
+def test_survivors_on_changed_lines_are_violations_and_accepted_ones_are_named(link):
+    base = link.commit
+    link.write("web/app.js", "let a = 2\nlet b = 3\nlet c = 4\n")
+    head = link.committed("the task")
+    mutants = ((1, "Survived"), (2, "Killed"), (3, "NoCoverage"), (9, "Survived"))
+    report = _mutation_report(link, *mutants)
+    common = ("mutation", "--report", report, "--root", "web", "--base", base, "--head", head)
+
+    result = link.check(*common)
+    assert result.returncode == 1, result.stdout
+    assert "web/app.js:1 Survived ConditionalExpression: true" in result.stdout
+    assert "web/app.js:3 NoCoverage" in result.stdout
+    assert "web/app.js:9" not in result.stdout
+    assert "web/app.js:2" not in result.stdout
+
+    accepted = link.check(*common, "--accept", "web/app.js:1", "--accept", "web/app.js:3")
+    assert accepted.returncode == 0, accepted.stdout
+    assert "accepted web/app.js:1 Survived" in accepted.stdout
+    assert accepted.stdout.rstrip().endswith("changed")
+
+
+def test_a_report_over_files_the_range_did_not_change_is_not_checked(link):
+    base = link.commit
+    link.write(SOURCE, "total = 5\n")
+    head = link.committed("elsewhere")
+    report = _mutation_report(link, (1, "Survived"))
+
+    _says(
+        link.check("mutation", "--report", report, "--root", "web", "--base", base, "--head", head),
+        2,
+        "no file of the report changed",
+    )
+
+
+def test_a_file_that_is_not_a_report_is_not_checked(link):
+    link.write("web/reports/mutation.json", "[]")
+    report = str(link.root / "web/reports/mutation.json")
+
+    _says(
+        link.check("mutation", "--report", report, "--base", link.commit, "--head", link.commit),
+        2,
+        "not a mutation-testing report",
     )

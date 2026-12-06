@@ -3,6 +3,7 @@
 import argparse
 import getpass
 import hashlib
+import json
 import math
 import os
 import re
@@ -32,7 +33,9 @@ HELD, VIOLATED, NOT_CHECKED = 0, 1, 2
 REDS = ("plant", "copy", "base")
 SUITES = ("suite", "suite-red")
 COPIES = ("source", "clean")
-KINDS = (*REDS, *COPIES, "control", *SUITES, "unclaimed")
+KINDS = (*REDS, *COPIES, "control", *SUITES, "mutation", "unclaimed")
+SURVIVORS = frozenset({"Survived", "NoCoverage"})
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 CONTROL = re.compile(r"control:([1-9]\d*)")
 SUITE_RECORD = re.compile(r"^(?:base|link|close)-")
 READERS = frozenset({"grep", "cat", "sed", "head", "tail"})
@@ -238,6 +241,8 @@ class SetCheck:
                     self._control(entry)
                 case "suite" | "suite-red":
                     self._suite(entry)
+                case "mutation":
+                    self._mutation(entry)
         self._clean_checks()
         self._overlaps()
         self._unlisted()
@@ -561,6 +566,18 @@ class SetCheck:
             self._say(f"{record.name}: a run before the suite failed")
         if (record.last.exit != 0) != (entry.kind == "suite-red"):
             self._say(f"{record.name}: EXIT={record.last.exit}, but it is listed as {entry.kind}")
+
+    def _mutation(self, entry: Entry) -> None:
+        """The tool's run at the task's commit; which survivors it left is for `mutation`."""
+        record = self._read(entry.name, entry.commit)
+        if record is None:
+            return
+        self._window(SUITE, entry.name, record.last)
+        self._same_tree(record.name, record.last)
+        if record.last.changed():
+            self._say(f"{record.name}: its tree had changes in {_names(record.last.changed())}")
+        if record.last.exit != 0:
+            self._say(f"{record.name}: EXIT={record.last.exit}, so the run did not finish")
 
     def _went_red(self, record: Record, red_text: str) -> None:
         run = record.last
@@ -1058,6 +1075,21 @@ def _built(args: argparse.Namespace) -> int:
     return _report(problems, "the built files equal their records")
 
 
+def _share(text: str) -> float:
+    """A share as `0.2` or as `1/3`."""
+    try:
+        if "/" in text:
+            above, below = text.split("/", 1)
+            value = float(above) / float(below)
+        else:
+            value = float(text)
+    except (ValueError, ZeroDivisionError) as error:
+        raise argparse.ArgumentTypeError(f"{text} is not a share") from error
+    if not 0 < value <= 1:
+        raise argparse.ArgumentTypeError(f"{text} is not between 0 and 1")
+    return value
+
+
 def _sample(args: argparse.Namespace) -> int:
     git = Git.here()
     head = git.commit(args.head)
@@ -1065,10 +1097,61 @@ def _sample(args: argparse.Namespace) -> int:
     names = [entry.name for entry in listed.of(REDS)]
     if not names:
         raise CannotCheck("the list names no red")
-    size = max(SAMPLE_FLOOR, math.ceil(len(names) * SAMPLE_SHARE))
+    size = max(args.floor, math.ceil(len(names) * args.share))
     names.sort(key=lambda name: hashlib.sha256(f"{head} {name}".encode()).hexdigest())
     print("\n".join(sorted(names[:size])))
     return HELD
+
+
+def _changed_lines(git: Git, base: str, head: str, path: str) -> set[int]:
+    found = git.output("diff", "-U0", "--no-renames", base, head, "--", path)
+    if found is None:
+        raise CannotCheck(f"git diff {base[:8]} {head[:8]} -- {path} failed")
+    lines: set[int] = set()
+    for line in found.decode(errors="replace").split("\n"):
+        hunk = HUNK.match(line)
+        if hunk:
+            start, count = int(hunk[1]), int(hunk[2]) if hunk[2] is not None else 1
+            lines |= set(range(start, start + count))
+    return lines
+
+
+def _mutation_report(args: argparse.Namespace) -> int:
+    """Survivors on the lines a range changed, from a mutation-testing report (the
+    mutation-testing-elements schema that Stryker and others write)."""
+    git = Git.here()
+    base, head = git.commit(args.base), git.commit(args.head)
+    try:
+        report = json.loads(read_bytes(args.report))
+        files = report["files"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise CannotCheck(f"{args.report}: not a mutation-testing report: {error}") from error
+    if not isinstance(files, dict) or not files:
+        raise CannotCheck(f"{args.report}: the report covers no file")
+    root = args.root.strip("/")
+    accepted = set(args.accept)
+    problems: list[str] = []
+    seen = 0
+    for name, data in sorted(files.items()):
+        path = f"{root}/{name}" if root else name
+        changed = _changed_lines(git, base, head, path)
+        if not changed:
+            continue
+        seen += 1
+        for mutant in data.get("mutants", []):
+            line = mutant.get("location", {}).get("start", {}).get("line")
+            if mutant.get("status") not in SURVIVORS or line not in changed:
+                continue
+            what = " ".join(str(mutant.get("replacement", "")).split())[:80]
+            where = f"{path}:{line}"
+            text = f"{where} {mutant['status']} {mutant.get('mutatorName', '')}: {what}"
+            if where in accepted:
+                print(f"accepted {text}")
+            else:
+                problems.append(text)
+    if seen == 0:
+        raise CannotCheck(f"no file of the report changed between {base[:8]} and {head[:8]}")
+    return _report(problems, f"no unnamed survivor on the lines {base[:8]}..{head[:8]} changed")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -1088,15 +1171,31 @@ def _parser() -> argparse.ArgumentParser:
     files = listed("files", _files, "Print the records a built file copies, in order.")
     files.add_argument("--kind", choices=("reds", "suites"), required=True)
     files.add_argument("--prefix", default="")
-    sample = listed("sample", _sample, "Print the reds that a final audit reads again.")
+    sample = listed("sample", _sample, "Print the reds that an audit reads again.")
     sample.add_argument("--prefix", required=True, help="one task's records, such as t2-")
     sample.add_argument("--head", required=True, help="the link's head")
+    sample.add_argument(
+        "--share", type=_share, default=SAMPLE_SHARE, help="the share of the reds, 0.2 or 1/3"
+    )
+    sample.add_argument("--floor", type=int, default=SAMPLE_FLOOR, help="at least this many")
     built = listed("built", _built, "Check the files for git against their records.")
     built.add_argument("--reds", type=Path, required=True)
     built.add_argument("--suites", type=Path, required=True)
     built.add_argument("--suites-pattern", required=True)
     built.add_argument("--excerpt", action="append", default=[], help="a record the wave excerpts")
     built.add_argument("--committed", help="a commit whose files may only get more lines")
+
+    mutation = commands.add_parser(
+        "mutation", help="Print the survivors a mutation report leaves on the changed lines."
+    )
+    mutation.set_defaults(action=_mutation_report)
+    mutation.add_argument("--report", type=Path, required=True, help="the mutation-testing JSON")
+    mutation.add_argument("--root", default="", help="the report's paths are relative to it")
+    mutation.add_argument("--base", required=True, help="the task base")
+    mutation.add_argument("--head", required=True, help="the task's commit")
+    mutation.add_argument(
+        "--accept", action="append", default=[], metavar="PATH:LINE", help="a named finding"
+    )
 
     run = commands.add_parser("run", help="Check that a record can stand for a run now.")
     run.set_defaults(action=_run)
