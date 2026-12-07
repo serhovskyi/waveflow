@@ -673,17 +673,54 @@ def test_a_plant_whose_gate_stayed_while_another_file_changed_has_a_note_only(li
     _says(link.reds(), 0, "NOTE: made at", "web/app.js", "t1-old")
 
 
-def test_a_gate_named_from_inside_a_container_matches_by_its_end(link):
+@pytest.mark.parametrize(
+    "gate",
+    [
+        "tests/test_orders.py:3:1",
+        "/app/tests/test_orders.py::test_total",
+        "./test_orders.py",
+        "docker compose exec app bash -lc 'pytest tests/test_orders.py -q'",
+    ],
+)
+def test_a_gate_named_from_inside_a_container_matches_by_its_end(link, gate):
     _gate_committed(link)
-    link.plant("t1-old", gate="tests/test_orders.py:3:1")
+    link.plant("t1-old", gate=gate)
     link.write(GATE, "def test_total(): assert True\n")
     link.committed("a gate fix")
 
     _says(link.reds(), 1, f"t1-old: {GATE}, which its command runs")
 
 
-@pytest.mark.parametrize("title", ["-t 'adds web/app.js totals'", "-g web/app.js"])
-def test_the_value_of_a_title_option_is_not_a_gate(link, title):
+def test_an_absolute_gate_needs_more_than_its_file_name_to_match(link):
+    _gate_committed(link)
+    link.plant("t1-old", gate="/app/test_orders.py")
+    link.write(GATE, "def test_total(): assert True\n")
+    link.committed("a gate fix")
+
+    _says(link.reds(), 0, "NOTE: made at", GATE)
+
+
+def test_a_planted_file_that_the_command_names_is_reported_once(link):
+    link.plant("t1-old", gate=SOURCE)
+    old = link.commit
+    link.write(SOURCE, "total = 1\nmore = 0\n")
+    link.committed("a fix")
+
+    _says(link.reds(), 1, f"t1-old: {SOURCE}, which it planted, changed after {old[:8]}")
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "-t 'web/app.js'",
+        "-g web/app.js",
+        "--ignore web/app.js",
+        "--ignore-glob web/app.js",
+        "--deselect web/app.js::test_a",
+        "--exclude web/app.js",
+    ],
+)
+def test_the_value_of_a_title_or_exclusion_option_is_not_a_gate(link, title):
     link.plant("t1-old", gate=title)
     link.write("web/app.js", "let a = 5\n")
     link.committed("a fix")

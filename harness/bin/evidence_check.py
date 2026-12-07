@@ -44,7 +44,11 @@ COPY_MADE = re.compile(r"git archive .*\bmkdir ", re.DOTALL)
 DIFF_FLAGS = re.compile(r"-[ruN]+")
 CONTAINER_EXEC = frozenset({"docker", "docker-compose", "podman", "kubectl"})
 SHELLS = frozenset({"sh", "bash", "dash", "ash", "zsh", "busybox", "env"})
-VALUE_OPTIONS = frozenset({"-t", "-g", "-k", "-m", "-e", "--grep", "--testNamePattern"})
+NOT_GATES = frozenset(
+    {"-t", "-g", "-k", "-m", "-e", "--grep", "--testNamePattern"}
+    | {"--ignore", "--ignore-glob", "--deselect", "--exclude"}
+)
+SHELL_SCRIPT = re.compile(r"-[a-z]*c[a-z]*")
 FILE_PATH = re.compile(r"[^\s:]*/[^\s:/]*\.[A-Za-z0-9]+")
 PATH_END = re.compile(r"(?:::.*|:\d+(?::\d+)?)$")
 CACHES = frozenset({"__pycache__", ".pytest_cache"})
@@ -303,6 +307,7 @@ class SetCheck:
         diff = self._read(f"{entry.name}-diff", entry.commit)
         red = self._read(f"{entry.name}-red", entry.commit)
         restored = self._read(f"{entry.name}-restored", entry.commit)
+        planted: list[str] = []
         if red:
             self._same_tree(red.name, red.last)
             self._went_red(red, entry.text)
@@ -316,7 +321,7 @@ class SetCheck:
             self._moved_since(entry, planted)
         if red:
             self._cause(entry, red, restored)
-            self._gate_moved(entry, red)
+            self._gate_moved(entry, red, planted)
 
     def _changed_after(self, commit: str) -> set[str]:
         if commit not in self._changed_since:
@@ -333,15 +338,14 @@ class SetCheck:
                 f"{entry.commit[:8]}; plant it again at the head"
             )
 
-    def _gate_moved(self, entry: Entry, red: Record) -> None:
-        """A file the command names matches by its end: a container runs it from its own root."""
+    def _gate_moved(self, entry: Entry, red: Record, planted: list[str]) -> None:
         if entry.commit == self._head:
             return
         named = _file_words(red.last.argv)
         moved = sorted(
             path
-            for path in self._changed_after(entry.commit)
-            if any(path == word or path.endswith(f"/{word}") for word in named)
+            for path in self._changed_after(entry.commit) - set(planted)
+            if any(_runs(word, path) for word in named)
         )
         if moved:
             self._say(
@@ -985,24 +989,32 @@ def _names(paths: list[str] | None) -> str:
 
 
 def _file_words(argv: list[str]) -> set[str]:
-    """An option's value, such as a test title, names no file."""
+    """A shell's script is read too; a title or an excluded file names no gate."""
     found: set[str] = set()
     after_option = False
     for index, word in enumerate(argv):
         if after_option or word.startswith("-"):
-            after_option = word in VALUE_OPTIONS
+            after_option = word in NOT_GATES
             continue
         shell = any(Path(earlier).name in SHELLS for earlier in argv[: max(index - 1, 0)])
-        if index and argv[index - 1] == "-c" and shell:
+        if index and SHELL_SCRIPT.fullmatch(argv[index - 1]) and shell:
             try:
                 found |= _file_words(shlex.split(word))
             except ValueError:
                 found |= _file_words(word.split())
             continue
-        path = PATH_END.sub("", word, count=1).removeprefix("./")
+        path = PATH_END.sub("", word, count=1)
         if FILE_PATH.fullmatch(path):
-            found.add(path)
+            found.add(path.removeprefix("./"))
     return found
+
+
+def _runs(word: str, path: str) -> bool:
+    """An absolute word matches by two parts at least: a file name alone recurs in a repo."""
+    if not word.startswith("/"):
+        return path == word or path.endswith(f"/{word}")
+    tail = word.lstrip("/").split("/")
+    return len(tail) >= 2 and path.split("/")[-2:] == tail[-2:]
 
 
 def _ends(argv: list[str]) -> list[str]:
