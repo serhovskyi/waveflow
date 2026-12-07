@@ -394,8 +394,9 @@ For each task, in order, one at a time:
    is a red made again without it, or the owner's decision. Its notes are for you and the auditor. They name the reds made before the head, and
    the files that changed since. **A red is stale when its gate, the code it tests or a helper
    either uses changed after it: repeat it before the audit.** A plant whose planted file
-   changed after its commit is a violation of `reds` itself; the gate, a helper and any other
-   code it tests are left to you, by its notes. Once the new red is audited, the
+   or gate changed after its commit is a violation of `reds` itself: the gate is a file its
+   command names, matched by its end. A helper and any other code it tests are left to you, by
+   its notes. Once the new red is audited, the
    old line becomes `unclaimed <old> - replaced by <new>`. **After `docs(evidence): <link>`, a
    built file may only get more lines**: the new red's line goes at the end of the list and its
    records at the end of the file, and the committed builds keep the old red's records. `built

@@ -93,18 +93,20 @@ class Link:
         where: str = "",
         text: str = RED_TEXT,
         hidden: bool = False,
+        gate: str = "",
     ) -> None:
         shown = f": pytest && echo '{HIDDEN_LINE}'" if hidden else f"echo '{text}'"
-        command = f"cd {where or '.'} && {shown} && exit 1"
+        runs = f": {gate} && " if gate else ""
+        command = f"cd {where or '.'} && {runs}{shown} && exit 1"
         self.record(f"{name}-red.txt", "sh", "-c", command, expect=expect)
 
-    def plant(self, name: str = "t1-plant", *, hidden: bool = False) -> None:
+    def plant(self, name: str = "t1-plant", *, hidden: bool = False, gate: str = "") -> None:
         saved = self.scratch / "orders.py"
         shutil.copyfile(self.root / SOURCE, saved)
         self.write(SOURCE, "total = 2\n")
         self.record(f"{name}-diff.txt", "git", "status", "--porcelain")
         self.record(f"{name}-diff.txt", "git", "diff", "--", SOURCE)
-        self.red(name, hidden=hidden)
+        self.red(name, hidden=hidden, gate=gate)
         shutil.copyfile(saved, self.root / SOURCE)
         self.record(f"{name}-restored.txt", "cmp", str(saved), SOURCE)
         self.record(f"{name}-restored.txt", "git", "diff", "--exit-code", "--stat", "--", SOURCE)
@@ -176,9 +178,9 @@ class Link:
         )
         self.entries.append(f"clean {name} {self.commit} {first}")
 
-    def base(self, name: str = "t1-today", *, red_text: str = RED_TEXT) -> None:
+    def base(self, name: str = "t1-today", *, red_text: str = RED_TEXT, gate: str = "") -> None:
         self.write("api/test_new.py", "def test(): ...\n")
-        self.red(name, expect="" if red_text == "-" else red_text)
+        self.red(name, expect="" if red_text == "-" else red_text, gate=gate)
         (self.root / "api/test_new.py").unlink()
         self.entries.append(f"base {name} {self.commit} {red_text}")
 
@@ -637,6 +639,65 @@ def test_a_copy_plant_whose_planted_file_changed_since_is_a_violation(link):
     link.committed("a fix")
 
     _says(link.reds(), 1, f"t1-copy: {SOURCE}, which it planted, changed after {link.commit[:8]}")
+
+
+GATE = "api/tests/test_orders.py"
+
+
+def _gate_committed(link: Link) -> None:
+    link.write(GATE, "def test_total(): ...\n")
+    link.commit = link.committed("the gate")
+
+
+def test_a_plant_whose_gate_changed_since_is_a_violation(link):
+    _gate_committed(link)
+    link.plant("t1-old", gate=f"{GATE}::test_total")
+    old = link.commit
+    link.write(GATE, "def test_total(): assert True\n")
+    link.committed("a gate fix")
+
+    _says(
+        link.reds(),
+        1,
+        f"t1-old: {GATE}, which its command runs, changed after {old[:8]}; "
+        "plant it again at the head",
+    )
+
+
+def test_a_plant_whose_gate_stayed_while_another_file_changed_has_a_note_only(link):
+    _gate_committed(link)
+    link.plant("t1-old", gate=GATE)
+    link.write("web/app.js", "let a = 5\n")
+    link.committed("a fix")
+
+    _says(link.reds(), 0, "NOTE: made at", "web/app.js", "t1-old")
+
+
+def test_a_gate_named_from_inside_a_container_matches_by_its_end(link):
+    _gate_committed(link)
+    link.plant("t1-old", gate="tests/test_orders.py:3:1")
+    link.write(GATE, "def test_total(): assert True\n")
+    link.committed("a gate fix")
+
+    _says(link.reds(), 1, f"t1-old: {GATE}, which its command runs")
+
+
+@pytest.mark.parametrize("title", ["-t 'adds web/app.js totals'", "-g web/app.js"])
+def test_the_value_of_a_title_option_is_not_a_gate(link, title):
+    link.plant("t1-old", gate=title)
+    link.write("web/app.js", "let a = 5\n")
+    link.committed("a fix")
+
+    _says(link.reds(), 0, "NOTE: made at", "web/app.js")
+
+
+def test_a_base_red_whose_gate_changed_after_it_is_no_violation(link):
+    link.base(gate="api/test_new.py")
+    link.write("api/test_new.py", "def test(): ...\n")
+    link.write(SOURCE, "total = 5\n")
+    link.committed("the test and its fix")
+
+    _says(link.reds(), 0, "NOTE: base reds made at", "api/test_new.py", "t1-today")
 
 
 def test_a_base_red_before_its_fix_has_a_note_of_its_own(link):

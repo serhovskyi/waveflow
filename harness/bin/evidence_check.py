@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import shlex
 import subprocess
 import sys
 from collections import Counter
@@ -43,6 +44,9 @@ COPY_MADE = re.compile(r"git archive .*\bmkdir ", re.DOTALL)
 DIFF_FLAGS = re.compile(r"-[ruN]+")
 CONTAINER_EXEC = frozenset({"docker", "docker-compose", "podman", "kubectl"})
 SHELLS = frozenset({"sh", "bash", "dash", "ash", "zsh", "busybox", "env"})
+VALUE_OPTIONS = frozenset({"-t", "-g", "-k", "-m", "-e", "--grep", "--testNamePattern"})
+FILE_PATH = re.compile(r"[^\s:]*/[^\s:/]*\.[A-Za-z0-9]+")
+PATH_END = re.compile(r"(?:::.*|:\d+(?::\d+)?)$")
 CACHES = frozenset({"__pycache__", ".pytest_cache"})
 CRASH = "Traceback (most recent call last):"
 ENVIRONMENT_AGE = timedelta(minutes=15)
@@ -312,17 +316,36 @@ class SetCheck:
             self._moved_since(entry, planted)
         if red:
             self._cause(entry, red, restored)
+            self._gate_moved(entry, red)
+
+    def _changed_after(self, commit: str) -> set[str]:
+        if commit not in self._changed_since:
+            self._changed_since[commit] = set(self._git.changed_between(commit, self._head))
+        return self._changed_since[commit]
 
     def _moved_since(self, entry: Entry, planted: list[str]) -> None:
         """A plant proves its gate against the code it changed, as that code was then."""
         if entry.commit == self._head or not planted:
             return
-        if entry.commit not in self._changed_since:
-            changed = self._git.changed_between(entry.commit, self._head)
-            self._changed_since[entry.commit] = set(changed)
-        if moved := [path for path in planted if path in self._changed_since[entry.commit]]:
+        if moved := [path for path in planted if path in self._changed_after(entry.commit)]:
             self._say(
                 f"{entry.name}: {_names(moved)}, which it planted, changed after "
+                f"{entry.commit[:8]}; plant it again at the head"
+            )
+
+    def _gate_moved(self, entry: Entry, red: Record) -> None:
+        """A file the command names matches by its end: a container runs it from its own root."""
+        if entry.commit == self._head:
+            return
+        named = _file_words(red.last.argv)
+        moved = sorted(
+            path
+            for path in self._changed_after(entry.commit)
+            if any(path == word or path.endswith(f"/{word}") for word in named)
+        )
+        if moved:
+            self._say(
+                f"{entry.name}: {_names(moved)}, which its command runs, changed after "
                 f"{entry.commit[:8]}; plant it again at the head"
             )
 
@@ -959,6 +982,27 @@ def _names(paths: list[str] | None) -> str:
     if paths is None:
         return "an unreadable state"
     return ", ".join(paths) or "nothing"
+
+
+def _file_words(argv: list[str]) -> set[str]:
+    """An option's value, such as a test title, names no file."""
+    found: set[str] = set()
+    after_option = False
+    for index, word in enumerate(argv):
+        if after_option or word.startswith("-"):
+            after_option = word in VALUE_OPTIONS
+            continue
+        shell = any(Path(earlier).name in SHELLS for earlier in argv[: max(index - 1, 0)])
+        if index and argv[index - 1] == "-c" and shell:
+            try:
+                found |= _file_words(shlex.split(word))
+            except ValueError:
+                found |= _file_words(word.split())
+            continue
+        path = PATH_END.sub("", word, count=1).removeprefix("./")
+        if FILE_PATH.fullmatch(path):
+            found.add(path)
+    return found
 
 
 def _ends(argv: list[str]) -> list[str]:
