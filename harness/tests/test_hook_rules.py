@@ -452,7 +452,14 @@ def _pipefail(command: str, cwd: Path | None = None) -> dict:
 
 @pytest.mark.parametrize(
     "command",
-    ["pytest -q | tail -5", "make check-api 2>&1 | grep passed", "./manage.py test | tail -5"],
+    [
+        "pytest -q | tail -5",
+        "make check-api 2>&1 | grep passed",
+        "./manage.py test | tail -5",
+        "cd api && pytest -q 2>&1 | grep -E 'passed|failed'",
+        'bash -c "pytest -q" | tail -3',
+        "ruff check . && mypy app | grep -v note",
+    ],
 )
 def test_a_runner_piped_into_a_pager_is_warned(command):
     out = _pipefail(command)
@@ -466,6 +473,10 @@ def test_a_runner_piped_into_a_pager_is_warned(command):
         "set -o pipefail; pytest -q | tail -5",
         "pytest -q | tail -5; echo ${PIPESTATUS[0]}",
         "pytest -q",
+        "pytest -q > run.log; grep -E 'passed|failed' run.log | tail -3",
+        "pytest -q >/dev/null 2>&1 && tail -3 run.log",
+        "ruff check . && mypy app; grep -c note mypy.log | wc -l",
+        "grep -aE 'pytest|EXIT=' run.log | tail -3",
     ],
 )
 def test_a_run_whose_exit_code_is_its_own_is_silent(command):
