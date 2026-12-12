@@ -172,7 +172,10 @@ class is a finding for the owner at this step, never a plant at run time.
 
 For every `red-before` row the subagent also checks the task's order: the step that writes the
 test comes before the step that writes the code, in the same task. A test that lands after its
-code, or in a later task, is a finding (fix in place: move the step).
+code, or in a later task, is a finding (fix in place: move the step). A `red-before` row whose
+gate file a later task of the same link also changes is a finding too: that task stales the red,
+and the link re-proves it by a plant anyway. Make the row a `plant`, run once on the link's last
+commit; `gate-rows` refuses the `red-before` form.
 
 **GATES is checked against the roster, not against memory.** Give each subagent the gate
 roster as it is on disk — the listing commands of profile § Gate roster, run now, their

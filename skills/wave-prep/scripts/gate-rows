@@ -14,6 +14,10 @@ usage:
   gate-rows WAVE.md --plan LINK=PLAN... --task LINK/T2   that task's rows, or "no gate rows"
   gate-rows WAVE.md --plan LINK=PLAN... --link LINK      the rows of all of that link's tasks
 
+The check without --task or --link also refuses a `red-before` row whose gate file a later task
+of the same link changes: that task stales the red recorded before it, so the row is a `plant`
+run at the end of the link.
+
 Exit 0 means that the answer is on stdout. Any other exit is an error, never "no rows".
 """
 
@@ -36,6 +40,7 @@ FIRST_CELL = re.compile(r"^\|((?:\\.|[^|\\])*)\|")
 CELL = re.compile(r"(?:\\.|[^|\\])*")
 TASK = re.compile(r"^([\w.-]+)/(T[1-9]\d*)$")
 PROOF = re.compile(r"^(red-before|mutation|plant(?:: \S.*)?)$")
+GATE_PATH = re.compile(r"[\w.@-]+(?:/[\w.@-]+)*\.[A-Za-z]{1,5}\b")
 
 
 class GateRowsError(Exception):
@@ -43,15 +48,28 @@ class GateRowsError(Exception):
 
 
 def plan_tasks(path):
-    """The plan's tasks, counted by plan-extract, so that the two cannot disagree."""
+    """Each of the plan's tasks with its Files paths, read by plan-extract, so that the two
+    cannot disagree."""
     source = str(Path(__file__).resolve().with_name("plan-extract"))
     loader = importlib.machinery.SourceFileLoader("plan_extract", source)
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     loader.exec_module(module)
-    tasks = {f"T{task['num']}" for task in module.scan(module.read_lines(path))}
+    lines = module.read_lines(path)
+    tasks = {
+        f"T{task['num']}": [_bare(file) for _, file in module.body_stats(lines, task)[2]]
+        for task in module.scan(lines)
+    }
     if not tasks:
         raise GateRowsError(f"{path} has no 'Task N' heading")
     return tasks
+
+
+def _bare(path):
+    return path.strip().split("::")[0].split(":")[0].split(" ")[0]
+
+
+def _same_file(one, other):
+    return one == other or one.endswith(f"/{other}") or other.endswith(f"/{one}")
 
 
 def read_plans(values):
@@ -141,6 +159,25 @@ def row_proof(number, header, row):
         )
 
 
+def check_stale_reds(number, header, row, names, plans):
+    columns = [name.lower() for name in cells(header)]
+    values = cells(row)
+    if "gate" not in columns or values[columns.index("proof")] != "red-before":
+        return
+    gates = [_bare(path) for path in GATE_PATH.findall(values[columns.index("gate")])]
+    for name in names:
+        link, task = name.split("/")
+        for later, files in plans[link].items():
+            if int(later[1:]) <= int(task[1:]):
+                continue
+            for gate in gates:
+                if any(_same_file(gate, file) for file in files):
+                    raise GateRowsError(
+                        f"row {number}: {link}/{later} changes {gate} after {name}, which "
+                        "stales its red-before; make the row a plant run at the end of the link"
+                    )
+
+
 def check_task(name, plans):
     found = TASK.match(name)
     if found is None:
@@ -180,6 +217,8 @@ def answer(args):
             number += 1
             names = row_tasks(number, row, plans)
             row_proof(number, header, row)
+            if args.task is None and args.link is None:
+                check_stale_reds(number, header, row, names, plans)
             if args.task in names or args.link in {name.split("/")[0] for name in names}:
                 mine.append(row)
         if mine:

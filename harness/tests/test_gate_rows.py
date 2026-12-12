@@ -19,6 +19,7 @@ PLAN = "# Plan\n\n### Task 1: one\n\ntext\n\n### Task 2: two\n\ntext\n"
 
 class Wave:
     def __init__(self, tmp_path: Path) -> None:
+        self._dir = tmp_path
         self._path = tmp_path / "WAVE.md"
         self.plans: list[str] = []
         for link in ("l1", "l2"):
@@ -26,6 +27,9 @@ class Wave:
             plan.write_text(PLAN, encoding="utf-8")
             self.plans += ["--plan", f"{link}={plan}"]
         self.write(HEADER, LINE, FIRST, SHARED, SECOND)
+
+    def plan(self, link: str, text: str) -> None:
+        (self._dir / f"{link}.md").write_text(text, encoding="utf-8")
 
     def write(self, *rows: str, heading: str = "## Gates this wave moves") -> None:
         text = ["# Wave", "", "| task | other |", "|---|---|", "| x | y |", "", heading, ""]
@@ -217,3 +221,44 @@ def test_a_proof_cell_is_read_by_its_header_not_its_position(wave):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines()[-1] == "| l1/T1 | plant: navigation | layers | `a \\| b` |"
+
+
+STALING_PLAN = (
+    "# Plan\n\n### Task 1: one\n\n- Test: `api/tests/test_layers.py`\n\n"
+    "### Task 2: two\n\n- Modify: `api/tests/test_layers.py:40-52`\n"
+)
+
+
+def _gate_on_layers(proof: str) -> str:
+    return f"| l1/T1 | `tests/test_layers.py::test_one` (G1) | pytest | {proof} | `x` | y |"
+
+
+def test_a_red_before_whose_gate_a_later_task_changes_is_an_error(wave):
+    wave.plan("l1", STALING_PLAN)
+    wave.write(HEADER, LINE, _gate_on_layers("red-before"), SECOND)
+
+    _refused(wave.rows(), "row 1: l1/T2 changes tests/test_layers.py after l1/T1")
+
+
+def test_a_plant_whose_gate_a_later_task_changes_is_planned_right(wave):
+    wave.plan("l1", STALING_PLAN)
+    wave.write(HEADER, LINE, _gate_on_layers("plant"), SECOND)
+
+    assert wave.rows().stdout.strip() == "OK: 2 rows"
+
+
+def test_a_red_before_whose_gate_only_its_own_task_changes_is_fine(wave):
+    wave.plan("l1", STALING_PLAN.replace("api/tests/test_layers.py:40-52", "api/orders.py"))
+    wave.write(HEADER, LINE, _gate_on_layers("red-before"), SECOND)
+
+    assert wave.rows().stdout.strip() == "OK: 2 rows"
+
+
+def test_a_task_still_gets_its_rows_from_a_table_with_a_stale_red(wave):
+    wave.plan("l1", STALING_PLAN)
+    wave.write(HEADER, LINE, _gate_on_layers("red-before"), SECOND)
+
+    result = wave.rows(*wave.plans, "--task", "l1/T1")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [HEADER, LINE, _gate_on_layers("red-before")]
