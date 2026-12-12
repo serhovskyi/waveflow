@@ -89,6 +89,9 @@ mkdir -p "$R" "$E"      # both paths are in the link prompt; set them again in e
 <evidence runner> "$R/base-<suite>.txt" <suite command>
 ```
 
+With check keys (profile § Evidence tooling), each suite is one call that writes those three
+runs and prints its `records.list` line: `<evidence runner> --check <key> "$R/base-<suite>.txt"`.
+
 Every full run of a profile § Suites row is a suite run. Its record is `base-<suite>.txt`,
 `link-<suite>.txt` or `close-<suite>.txt`, or, inside a task, `t<n>-<suite>.txt`; a repeat adds a
 suffix. An adopted suite has no record of its own here. Each suite run is a `suite <record name> <commit> <suite command>` line in the link's

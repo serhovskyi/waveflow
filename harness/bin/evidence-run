@@ -9,10 +9,27 @@
 # `EXPECT=miss <regex>` before the EXIT line: whether a planted red failed for its own reason.
 # EVIDENCE_EXPECT_FIXED=1 matches the text as written; the EXPECT line names it escaped.
 # A miss, or an expectation that cannot be read, exits 99; the EXIT line keeps the command's.
+# `evidence-run --check <key> <file> [<file argument>...]` runs a check of harness.toml's
+# `[evidence.checks]` as written (evidence_checked.py). A raw run of a program that
+# `[evidence] checked_programs` names is refused unless it starts with --raw.
 EXPECT_MISSED=99
+here=$(dirname "$(readlink -f "$0")")
+if [ "${1:-}" = --check ]; then
+  shift
+  exec python3 "$here/evidence_checked.py" "$@"
+fi
+raw_asked=
+if [ "${1:-}" = --raw ]; then
+  raw_asked=1
+  shift
+fi
 if [ $# -lt 2 ]; then
-  echo "usage: evidence-run <file> <command...>" >&2
+  echo "usage: evidence-run [--raw] <file> <command...> | --check <key> <file> [<file argument>...]" >&2
   exit 2
+fi
+if [ -z "$raw_asked" ]; then
+  python3 "$here/evidence_checked.py" --guard "${@:2}"
+  [ $? -eq 3 ] && exit 2
 fi
 case ${EVIDENCE_EXPECT_FIXED:-} in
   "" | 1) ;;
@@ -24,7 +41,6 @@ esac
 file=$1
 shift
 raw=$file.raw.log
-here=$(dirname "$(readlink -f "$0")")
 key=
 if git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
   if ! key=$(python3 "$here/evidence_key.py" "$file") || [ -z "$key" ]; then

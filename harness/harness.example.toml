@@ -64,6 +64,21 @@ key_paths = ["api", "web", "compose.yml"]
 # the whole matches that are not private.
 private_patterns = ["customer: \\w+"]
 private_allow = ["[a-z]+@example\\.(?:com|invalid)"]
+# The checks `evidence-run --check <key> <file>` runs, as written. Before a suite or a red it runs
+# busy_check, before every check the environment command, each into the same record. A plain
+# evidence-run of a program in checked_programs is refused: run it through its key, or --raw.
+busy_check = ["scripts/busy-check"]
+environment = ["sh", "-c", "docker inspect -f 'image {{.Image}} {{.Name}}' shop-api-1"]
+checked_programs = ["pytest", "make"]
+
+[evidence.checks.api]
+suite = true
+argv = ["docker", "compose", "exec", "-T", "api", "pytest", "-q"]
+
+# files: the arguments are paths under this directory, as the command inside it sees them.
+[evidence.checks.api-pins]
+argv = ["docker", "compose", "exec", "-T", "api", "pytest", "-q"]
+files = "api"
 
 [lock]
 # Where wave-lock keeps the lock, from the main tree's root. Git must ignore its directory.

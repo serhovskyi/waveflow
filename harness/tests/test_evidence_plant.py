@@ -66,6 +66,20 @@ def test_a_tree_plant_makes_records_that_hold(link):
     assert link.git("status", "--porcelain") == ""
 
 
+def test_a_plant_runs_a_checked_program_as_its_red(link):
+    link.write(
+        ".claude/harness.toml",
+        '[evidence]\nkey_paths = ["api", "./"]\nchecked_programs = ["grep"]\n',
+    )
+    link.commit = link.committed("grep is checked")
+
+    result = in_tree(link)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    listed(link, result)
+    _says(link.reds(), 0, "OK", "1 plant")
+
+
 def test_the_records_name_only_repo_relative_paths(link):
     in_tree(link)
 

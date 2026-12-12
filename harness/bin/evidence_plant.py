@@ -245,7 +245,7 @@ class Plant:
         if expect is not None:
             env["EVIDENCE_EXPECT"] = expect
         return subprocess.run(
-            ["bash", str(BIN / "evidence-run"), self._file(part), *words],
+            ["bash", str(BIN / "evidence-run"), "--raw", self._file(part), *words],
             cwd=self._root,
             env=env,
             stdin=subprocess.DEVNULL,

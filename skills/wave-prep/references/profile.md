@@ -39,7 +39,7 @@ workflows. A path too many costs a run; a path too few hides a failure.
 
 | suite | command | summary lines to record | tree-key paths | reuse |
 |---|---|---|---|---|
-| <name> | `<exact command>` | <e.g. `Tests`, `Test Files`, `failed`> | `<paths whose tree hash moves this suite>` | <`yes`; `same UTC day`, when any test reads the real date; or `never`, when it needs a live server, a browser or data that changes> |
+| <name> | `<exact command>`, or the key of its check | <e.g. `Tests`, `Test Files`, `failed`> | `<paths whose tree hash moves this suite>` | <`yes`; `same UTC day`, when any test reads the real date; or `never`, when it needs a live server, a browser or data that changes> |
 
 <Notes a run must respect, with the reason for each: flags that are not optional, suites that
 must never run together on this host, settings that turn a warning into a failure.>
@@ -74,6 +74,12 @@ must never run together on this host, settings that turn a warning into a failur
 - **Busy check:** `<command>` — exits 0 when nothing else runs, 1 when something does, 2 when it
   cannot tell. It also asks the lock, and an unreadable lock is never free. It runs before each
   suite and each plant. Or `none`.
+- **Checks:** the keys of `[evidence.checks]` in `.claude/harness.toml` (wave-harness), or
+  `none`. Each key holds a command as it must run (`argv`), with `files = "<dir>"` when it takes
+  paths under that directory and `suite = true` for a suite. `[evidence] busy_check` and
+  `environment` are the two commands above, and `checked_programs` the programs that run only
+  through a key. With checks, § Suites and § Reply contract name keys, and the commands live in
+  the table alone.
 - **Plant tool:** `evidence-plant` (wave-harness), which runs each plant in one fixed order and
   writes records that `evidence-check reds` accepts, or `none`: then plants follow the manual
   steps of `wave-run`'s reply contract.
