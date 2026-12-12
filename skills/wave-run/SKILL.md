@@ -385,7 +385,13 @@ For each task, in order, one at a time:
 
    ```bash
    evidence-check reds --records "$R" --list <ledger dir>/records.list --prefix t<n>- --head HEAD
+   evidence-check reds --records "$R" --list <ledger dir>/records.list --head HEAD
    ```
+
+   The first must exit 0. The second reads every earlier task's reds at this head: each problem
+   it names for an earlier task's red, except a line the ledger records as accepted by the owner,
+   is a red this task made stale. Repeat it before this task's audit, and run the second command
+   again after every commit of a fix round, of this task or of the whole link.
 
    It checks that each red's records are all there and were written by the runner, with their
    exit, red text, key, order, plant and restore, that no red or suite run is missing from
