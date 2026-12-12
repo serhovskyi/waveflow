@@ -387,3 +387,49 @@ def test_a_plant_in_a_copy_of_a_subtree_is_stale_when_its_file_changes(link):
     link.write(SOURCE, "total = 1\nmore = 0\n")
     link.committed("a fix")
     _says(link.reds(), 1, f"t1-copy: {SOURCE}, which it planted, changed after {link.commit[:8]}")
+
+
+# row: the permission row a plant is asked under
+
+
+def row(link: Link, *replace: str, at: str = "HEAD"):
+    return plant(
+        link,
+        "row",
+        *("--at", at, "--name", "t1-plant", "--expect", RED_TEXT),
+        *("--replace", *replace),
+        "--",
+        *("sh", "-c", RED),
+    )
+
+
+def test_a_row_names_the_line_the_plant_will_change_at_the_commit(link):
+    (link.root / SOURCE).write_text(f"# header\n{CLEAN}", encoding="utf-8")
+    commit = link.committed("a header above the line")
+    (link.root / SOURCE).write_text(f"# header\n# moved\n{CLEAN}", encoding="utf-8")
+
+    result = row(link, SOURCE, CLEAN.strip(), PLANTED.strip(), at=commit)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.startswith(f"permission row: plant t1-plant in a copy of {commit[:12]}: ")
+    assert f"{SOURCE}:2 `total = 1` -> `total = 2`" in result.stdout
+    assert f"expected red `{RED_TEXT}`" in result.stdout
+
+
+@pytest.mark.parametrize(("lines", "count"), [("total = 0\n", 0), (f"{PLANTED}{PLANTED}", 2)])
+def test_a_row_for_text_that_is_not_there_once_is_refused(link, lines, count):
+    (link.root / SOURCE).write_text(lines, encoding="utf-8")
+    commit = link.committed("the text to replace is not there once")
+
+    result = row(link, SOURCE, PLANTED.strip(), "total = 3", at=commit)
+
+    assert result.returncode == 2
+    assert result.stdout.startswith("NOT RUN: t1-plant:")
+    assert f"occurs {count} times at {commit[:12]}" in result.stdout
+
+
+def test_a_row_for_a_file_the_commit_lacks_is_refused(link):
+    result = row(link, "missing.py", "a", "b")
+
+    assert result.returncode == 2
+    assert "missing.py is not in" in result.stdout

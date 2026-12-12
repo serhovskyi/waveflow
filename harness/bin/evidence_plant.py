@@ -364,6 +364,24 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("red", nargs=argparse.REMAINDER, help="-- the red's command")
         return command
 
+    row = modes.add_parser(
+        "row",
+        help="Print the permission row for a plant, from the commit it will be made in.",
+        description="Print the permission row for a plant, from the commit it will be made in.",
+    )
+    row.add_argument("--at", required=True, help="the commit the copy will be made of")
+    row.add_argument("--name", required=True, help="the red's name, such as t2-no-guard")
+    row.add_argument("--expect", required=True, help="the gate row's red text")
+    row.add_argument(
+        "--replace",
+        nargs=3,
+        action="append",
+        required=True,
+        metavar=("PATH", "OLD", "NEW"),
+        help="the same --replace the plant will run; OLD must occur once in PATH at --at",
+    )
+    row.add_argument("red", nargs=argparse.REMAINDER, help="-- the red's command")
+
     mode("tree", "Plant in the work tree; the original is kept under $R/orig/<name>/.")
     copy = mode("copy", "Plant in a planted copy; the clean copy is the original.")
     copy.add_argument("--clean", required=True, help="the clean copy, an absolute directory")
@@ -375,6 +393,8 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str]) -> int:
     args = _parser().parse_args(argv)
     args.red = args.red[1:] if args.red[:1] == ["--"] else args.red
+    if args.mode == "row":
+        return _row(args)
     if not args.red:
         print("NOT RUN: no red command after --")
         return NOT_RUN
@@ -394,6 +414,42 @@ def main(argv: list[str]) -> int:
     print(f"PLANTED: {args.name} went red for its reason, and is restored")
     print(f"records.list: {plant.entry()}")
     return PLANTED
+
+
+def _row(args: argparse.Namespace) -> int:
+    """The row a permission names a plant by: its file, line and texts are read from the commit
+    the copy is made of, so they cannot drift from what the plant will change."""
+    try:
+        git = Git.here()
+        commit = git.commit(args.at)
+        changes = [_located(git, commit, path, old, new) for path, old, new in args.replace]
+    except (Stop, CannotCheck) as error:
+        print(f"NOT RUN: {args.name}: {getattr(error, 'reason', error)}")
+        return NOT_RUN
+    row = (
+        f"plant {args.name} in a copy of {commit[:12]}: {'; '.join(changes)}; "
+        f"expected red `{args.expect}`; restored after the red"
+    )
+    if args.red:
+        row += f"; red command: {shlex.join(args.red)}"
+    print(f"permission row: {row}")
+    return PLANTED
+
+
+def _located(git: Git, commit: str, path: str, old: str, new: str) -> str:
+    if not _inside(path):
+        raise Stop(NOT_RUN, f"{path} is not a path inside the tree")
+    if old == new:
+        raise Stop(NOT_RUN, f"{path}: the replacement changes nothing")
+    data = git.output("show", f"{commit}:{path}")
+    if data is None:
+        raise Stop(NOT_RUN, f"{path} is not in {commit[:12]}")
+    text = os.fsencode(old)
+    count = data.count(text)
+    if count != 1:
+        raise Stop(NOT_RUN, f"{path}: the text to replace occurs {count} times at {commit[:12]}")
+    line = data[: data.index(text)].count(b"\n") + 1
+    return f"{path}:{line} `{old}` -> `{new}`"
 
 
 def _stopped(args: argparse.Namespace, stop: Stop) -> int:
