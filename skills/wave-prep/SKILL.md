@@ -293,7 +293,11 @@ wave while running nothing:
   test's source drops what the runner adds: one row named an assertion without the runner's
   `assert ` prefix and was rewritten at close. pytest 9 prints `DID NOT RAISE` with the bare class
   name, where older versions printed `<class '…'>`: match the bare name, or a pattern that takes
-  both forms, such as `DID NOT RAISE .*\bConflict\b`.
+  both forms, such as `DID NOT RAISE .*\bConflict\b`. The red text is a Python regex: a copied
+  line escapes `[ ] ( ) { } . * + ? |`, or the brief hands it over as written for a run with
+  `EVIDENCE_EXPECT_FIXED=1` (the plant tool's `--fixed`), whose record names it escaped. pytest
+  prints a failed bare assert as `E  assert …` or `E  AssertionError: assert …`; the runner
+  matches either, so the row names the line as it was measured.
 - **A file-count forecast counts the files the plan creates.** A gate that reports how many
   files it checked (a type checker's "N source files", a linter's file total) moves with every
   `Create:` inside its scope, support modules and test helpers included. One wave missed that

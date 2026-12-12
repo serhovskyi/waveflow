@@ -154,7 +154,8 @@ Rules for every link:
 3. Quotes inside gates are searched for by content, not by position.
 4. Red is read for its cause: the tree is shared, and the failure may not be yours. A planted
    red runs with `EVIDENCE_EXPECT='<the row's red text>'`, and `EXPECT=miss` is a red for
-   another reason, whatever its exit.
+   another reason, whatever its exit. The runner then exits 99, and so does a red text that is
+   not a regex; the record's `EXIT=` keeps the command's own code.
 5. Records are local; git gets two files per link.
    - **Records.** Every record is a file in `$R`, with the runner's full log
      (`<file>.raw.log`) beside it. A runner that keeps no full log writes the whole output into

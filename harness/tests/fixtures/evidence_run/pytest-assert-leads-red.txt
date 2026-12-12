@@ -1,0 +1,30 @@
+============================= test session starts ==============================
+platform linux -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0
+rootdir: /app
+configfile: pytest.ini
+collected 2 items
+
+tests/test_orders_scratch.py FF                                           [100%]
+
+=================================== FAILURES ===================================
+______________________ test_the_double_of_three_is_seven _______________________
+
+    def test_the_double_of_three_is_seven():
+        value = _doubled(3)
+>       assert value == 7
+E       assert 6 == 7
+
+tests/test_orders_scratch.py:10: AssertionError
+_________________________ test_no_sku_is_left_unpriced _________________________
+
+    def test_no_sku_is_left_unpriced():
+>       assert _unpriced() == set()
+E       AssertionError: assert {'sku'} == set()
+E         Extra items in the left set:
+E         'sku'
+
+tests/test_orders_scratch.py:14: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_orders_scratch.py::test_the_double_of_three_is_seven
+FAILED tests/test_orders_scratch.py::test_no_sku_is_left_unpriced
+============================== 2 failed in 0.12s ===============================

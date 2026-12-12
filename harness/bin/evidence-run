@@ -7,10 +7,20 @@
 # lines key the tree again: `after tree unchanged`, or the new key when it changed.
 # EVIDENCE_EXPECT=<python regex> adds `EXPECT=hit <regex> :: <first matching line>` or
 # `EXPECT=miss <regex>` before the EXIT line: whether a planted red failed for its own reason.
+# EVIDENCE_EXPECT_FIXED=1 matches the text as written; the EXPECT line names it escaped.
+# A miss, or an expectation that cannot be read, exits 99; the EXIT line keeps the command's.
+EXPECT_MISSED=99
 if [ $# -lt 2 ]; then
   echo "usage: evidence-run <file> <command...>" >&2
   exit 2
 fi
+case ${EVIDENCE_EXPECT_FIXED:-} in
+  "" | 1) ;;
+  *)
+    echo "evidence-run: EVIDENCE_EXPECT_FIXED is 1 or unset, not '$EVIDENCE_EXPECT_FIXED'" >&2
+    exit 2
+    ;;
+esac
 file=$1
 shift
 raw=$file.raw.log
@@ -42,11 +52,18 @@ if [ -n "$key" ]; then
   fi
   tail+=$'\n'${after//"[evidence-run] "/"[evidence-run] after "}
 fi
+verdict=
 if [ -n "${EVIDENCE_EXPECT:-}" ]; then
-  if ! verdict=$(python3 "$here/evidence_expect.py" "$raw" "$offset" "$EVIDENCE_EXPECT"); then
+  fixed=()
+  [ "${EVIDENCE_EXPECT_FIXED:-}" = 1 ] && fixed=(--fixed)
+  if ! verdict=$(python3 "$here/evidence_expect.py" "$raw" "$offset" "$EVIDENCE_EXPECT" "${fixed[@]}"); then
     verdict="EXPECT=error $EVIDENCE_EXPECT :: the expect script failed"
   fi
   tail+=$'\n'$verdict
 fi
 printf '%s\nEXIT=%s\n' "$tail" "$status" | tee -a "$raw" >> "$file"
+if [ -n "$verdict" ] && [[ $verdict != "EXPECT=hit "* ]]; then
+  echo "[evidence-run] the red text did not match, so this record claims nothing: ${verdict%% :: *}" >&2
+  exit "$EXPECT_MISSED"
+fi
 exit "$status"

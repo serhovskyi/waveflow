@@ -40,14 +40,20 @@ def _out_of_order(needles: list[str], haystack: list[str]) -> list[str]:
     return misplaced
 
 
-def _env_with(path_prefix: Path | None, expect: str | None = None) -> dict[str, str] | None:
-    if path_prefix is None and expect is None:
+def _env_with(
+    path_prefix: Path | None, expect: str | None = None, fixed: str | None = None
+) -> dict[str, str] | None:
+    if path_prefix is None and expect is None and fixed is None:
         return None
-    env = {k: v for k, v in os.environ.items() if k != "EVIDENCE_EXPECT"}
+    env = {
+        k: v for k, v in os.environ.items() if k not in ("EVIDENCE_EXPECT", "EVIDENCE_EXPECT_FIXED")
+    }
     if path_prefix is not None:
         env["PATH"] = f"{path_prefix}:{env['PATH']}"
     if expect is not None:
         env["EVIDENCE_EXPECT"] = expect
+    if fixed is not None:
+        env["EVIDENCE_EXPECT_FIXED"] = fixed
     return env
 
 
@@ -62,6 +68,7 @@ class Recording:
         path_prefix: Path | None = None,
         script: Path = EVIDENCE_RUN,
         expect: str | None = None,
+        fixed: str | None = None,
     ) -> None:
         self.fixture = (FIXTURES / fixture).read_bytes()
         self.stand_in = tmp_path / "bin" / program
@@ -74,10 +81,11 @@ class Recording:
             ["bash", str(script), str(self.evidence), str(self.stand_in), *args],
             capture_output=True,
             timeout=SUBPROCESS_HANG_BUDGET_SECONDS,
-            env=_env_with(path_prefix, expect),
+            env=_env_with(path_prefix, expect, fixed),
             check=False,
         )
-        self.lines = self.evidence.read_text(encoding="utf-8").splitlines()
+        exists = self.evidence.exists()
+        self.lines = self.evidence.read_text(encoding="utf-8").splitlines() if exists else []
 
     @property
     def body(self) -> list[str]:
@@ -300,7 +308,7 @@ def test_a_red_for_the_expected_reason_names_its_first_matching_line_before_the_
     assert run.result.returncode == 1
 
 
-def test_a_red_for_another_reason_reads_miss_and_keeps_the_runner_exit_code(tmp_path):
+def test_a_red_for_another_reason_reads_miss_in_the_record_and_exits_99(tmp_path):
     run = Recording(
         tmp_path,
         "pytest-migration-red.txt",
@@ -312,7 +320,91 @@ def test_a_red_for_another_reason_reads_miss_and_keeps_the_runner_exit_code(tmp_
 
     assert _expect_lines(run) == ["EXPECT=miss IntegrityError.*ck_orders_total_positive"]
     assert run.lines[-1] == "EXIT=1"
+    assert run.result.returncode == 99
+    assert b"EXPECT=miss IntegrityError.*ck_orders_total_positive" in run.result.stderr
+
+
+def test_a_green_run_that_misses_its_red_text_exits_99_too(tmp_path):
+    run = Recording(tmp_path, "pytest-long-tb-red.txt", "docker", *PYTEST_ARGV, expect="nowhere")
+
+    assert run.lines[-1] == "EXIT=0"
+    assert run.result.returncode == 99
+
+
+@pytest.mark.parametrize(
+    ("expect", "line"),
+    [
+        ("E       AssertionError: assert 6 == 7", "E       assert 6 == 7"),
+        (
+            r"E       assert \{'sku'\} == set\(\)",
+            "E       AssertionError: assert {'sku'} == set()",
+        ),
+        (
+            r"E       (AssertionError: )?assert \{'sku'\} == set\(\)",
+            "E       AssertionError: assert {'sku'} == set()",
+        ),
+    ],
+)
+def test_a_bare_assert_matches_with_or_without_the_exception_name(tmp_path, expect, line):
+    run = Recording(
+        tmp_path, "pytest-assert-leads-red.txt", "docker", *PYTEST_ARGV, exit_code=1, expect=expect
+    )
+
+    assert _expect_lines(run) == [f"EXPECT=hit {expect} :: {line}"]
     assert run.result.returncode == 1
+
+
+def test_an_assertion_error_with_a_message_is_not_a_bare_assert(tmp_path):
+    run = Recording(
+        tmp_path,
+        "pytest-long-name-red.txt",
+        "docker",
+        *PYTEST_ARGV,
+        exit_code=1,
+        expect="E   assert 8 lines lost",
+    )
+
+    assert _expect_lines(run) == ["EXPECT=miss E   assert 8 lines lost"]
+
+
+def test_a_fixed_red_text_is_matched_as_written_and_recorded_escaped(tmp_path):
+    run = Recording(
+        tmp_path,
+        "pytest-long-name-red.txt",
+        "docker",
+        *PYTEST_ARGV,
+        exit_code=1,
+        expect='assert not ["E',
+        fixed="1",
+    )
+
+    [line] = _expect_lines(run)
+    assert line.startswith('EXPECT=hit assert not \\["E :: E   assert not ["E ')
+    assert run.result.returncode == 1
+
+
+def test_without_fixed_the_same_text_is_a_regex_that_cannot_be_read(tmp_path):
+    run = Recording(
+        tmp_path,
+        "pytest-long-name-red.txt",
+        "docker",
+        *PYTEST_ARGV,
+        exit_code=1,
+        expect='assert not ["E',
+    )
+
+    [line] = _expect_lines(run)
+    assert line.startswith('EXPECT=error assert not ["E :: ')
+    assert run.result.returncode == 99
+
+
+def test_fixed_takes_only_1(tmp_path):
+    run = Recording(
+        tmp_path, "pytest-long-tb-red.txt", "docker", *PYTEST_ARGV, expect="x", fixed="yes"
+    )
+
+    assert run.result.returncode == 2
+    assert run.lines == []
 
 
 def test_the_expected_text_is_matched_with_the_escapes_stripped(tmp_path):
@@ -360,6 +452,7 @@ def test_an_expected_text_that_is_not_a_regex_reads_error_not_miss(tmp_path):
     [line] = _expect_lines(run)
     assert line.startswith("EXPECT=error ck_orders_total( :: ")
     assert run.lines[-1] == "EXIT=1"
+    assert run.result.returncode == 99
 
 
 def test_without_an_expected_text_the_evidence_has_no_expect_line(tmp_path):

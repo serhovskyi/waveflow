@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 
 from evidence_check import Git
+from evidence_expect import literal
 from evidence_record import CannotCheck, Record, porcelain_paths
 
 PLANTED, NO_CLAIM, NOT_RUN = 0, 1, 2
@@ -287,7 +288,7 @@ class Plant:
         red = Record.read(self._root / self._file("red")).last
         hit = f"EXPECT=hit {self._expect} :: "
         if exit_code == 0 or not (red.expect or "").startswith(hit):
-            return f"it did not go red for its reason: EXIT={exit_code}, {red.expect}"
+            return f"it did not go red for its reason: EXIT={red.exit}, {red.expect}"
         line = (red.expect or "").removeprefix(hit)
         if not any(line in shown for shown in red.output):
             raw = f"{self._file('red')}.raw.log"
@@ -339,6 +340,9 @@ def _tokens(script: str) -> list[str] | None:
         return None
 
 
+FIXED_HELP = "match --expect as written; the records and the list line name it escaped"
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="evidence-plant",
@@ -351,6 +355,7 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--records", type=Path, required=True, help="the link's $R")
         command.add_argument("--name", required=True, help="the red's name, such as t2-no-guard")
         command.add_argument("--expect", required=True, help="the gate row's red text")
+        command.add_argument("--fixed", action="store_true", help=FIXED_HELP)
         command.add_argument(
             "--replace",
             nargs=3,
@@ -372,6 +377,7 @@ def _parser() -> argparse.ArgumentParser:
     row.add_argument("--at", required=True, help="the commit the copy will be made of")
     row.add_argument("--name", required=True, help="the red's name, such as t2-no-guard")
     row.add_argument("--expect", required=True, help="the gate row's red text")
+    row.add_argument("--fixed", action="store_true", help=FIXED_HELP)
     row.add_argument(
         "--replace",
         nargs=3,
@@ -393,6 +399,8 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str]) -> int:
     args = _parser().parse_args(argv)
     args.red = args.red[1:] if args.red[:1] == ["--"] else args.red
+    if args.fixed:
+        args.expect = literal(args.expect)
     if args.mode == "row":
         return _row(args)
     if not args.red:

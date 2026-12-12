@@ -137,6 +137,23 @@ def test_a_red_for_another_reason_is_restored_and_claims_nothing(link):
     assert result.stdout.startswith("NO CLAIM: t1-plant")
     assert "unclaimed t1-plant - " in result.stdout
     assert source_text(link) == CLEAN
+    assert "EXIT=1, EXPECT=miss" in result.stdout
+
+
+def test_a_fixed_red_text_is_planted_as_written_and_listed_escaped(link):
+    text = "assert [1] == [2]"
+    result = plant(
+        link,
+        *("tree", "--records", str(link.records), "--name", "t1-plant", "--expect", text),
+        "--fixed",
+        *("--replace", SOURCE, CLEAN, PLANTED),
+        *("--", "sh", "-c", f"grep -q 'total = 2' {SOURCE} && echo '{text}' && exit 1"),
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    listed(link, result)
+    assert link.entries == [f"plant t1-plant {link.commit} assert \\[1\\] == \\[2\\]"]
+    _says(link.reds(), 0, "OK", "1 plant")
 
 
 def test_a_red_that_cannot_start_is_still_restored(link):
