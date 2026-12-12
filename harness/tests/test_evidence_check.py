@@ -640,6 +640,47 @@ def test_a_plant_whose_planted_file_changed_since_is_a_violation(link):
     _says(link.reds(), 0)
 
 
+@pytest.mark.parametrize(
+    "later",
+    ["total = 1  # the seed\n", "# orders\n\ntotal = (\n    1\n)\n"],
+)
+def test_a_planted_file_changed_only_in_comments_or_layout_is_not_stale(link, later):
+    link.plant("t1-old")
+    link.write(SOURCE, later)
+    link.committed("a comment")
+
+    result = link.reds()
+
+    _says(result, 0)
+    assert "which it planted" not in result.stdout
+
+
+def test_a_planted_file_changed_only_in_docstrings_is_a_note_not_a_violation(link):
+    link.write(SOURCE, '"""Orders."""\n\n\ndef total():\n    """One."""\n    return 1\n')
+    link.commit = link.committed("a function")
+    link.plant("t1-old")
+    old = link.commit
+    link.write(SOURCE, '"""The orders."""\n\n\ndef total():\n    """The total."""\n    return 1\n')
+    link.committed("docstrings")
+
+    _says(
+        link.reds(),
+        0,
+        f"NOTE: t1-old: {SOURCE}, which it planted, changed only in docstrings after {old[:8]}; "
+        "if its gate reads them, plant it again at the head",
+    )
+
+
+@pytest.mark.parametrize("later", ["total = 1\nmore = 0\n", "total = (\n"])
+def test_a_planted_file_whose_code_changed_or_no_longer_parses_is_stale(link, later):
+    link.plant("t1-old")
+    old = link.commit
+    link.write(SOURCE, later)
+    link.committed("a change")
+
+    _says(link.reds(), 1, f"t1-old: {SOURCE}, which it planted, changed after {old[:8]}")
+
+
 def test_a_copy_plant_whose_planted_file_changed_since_is_a_violation(link):
     link.source()
     link.plant_in_copy()
@@ -671,6 +712,30 @@ def test_a_plant_whose_gate_changed_since_is_a_violation(link):
         f"t1-old: {GATE}, which its command runs, changed after {old[:8]}; "
         "plant it again at the head",
     )
+
+
+def test_a_plant_whose_gate_changed_only_in_comments_is_not_stale(link):
+    _gate_committed(link)
+    link.plant("t1-old", gate=GATE)
+    link.write(GATE, "# 3 -> 2: the ceiling history\ndef test_total(): ...\n")
+    link.committed("a history line")
+
+    result = link.reds()
+
+    _says(result, 0)
+    assert "which its command runs" not in result.stdout
+
+
+def test_a_gate_outside_python_is_stale_on_any_change(link):
+    gate = "api/tests/orders.test.js"
+    link.write(gate, "test('total', () => {})\n")
+    link.commit = link.committed("the gate")
+    link.plant("t1-old", gate=gate)
+    old = link.commit
+    link.write(gate, "// totals\ntest('total', () => {})\n")
+    link.committed("a comment")
+
+    _says(link.reds(), 1, f"t1-old: {gate}, which its command runs, changed after {old[:8]}")
 
 
 def test_a_plant_whose_gate_stayed_while_another_file_changed_has_a_note_only(link):

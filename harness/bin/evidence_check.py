@@ -1,6 +1,7 @@
 """The mechanical half of an evidence audit. Why a red went red is for a reader."""
 
 import argparse
+import ast
 import getpass
 import hashlib
 import json
@@ -128,6 +129,50 @@ class Git:
         return [name for name in found.decode(errors="replace").split("\0") if name]
 
 
+class CodeChange:
+    """How a file changed between two commits as code. Comments and layout are not code; a
+    change to docstrings alone is told apart, because a docstring can be behaviour."""
+
+    NONE, DOCSTRINGS, CODE = "none", "docstrings", "code"
+    DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+
+    def __init__(self, git: Git) -> None:
+        self._git = git
+
+    def between(self, old: str, new: str, path: str) -> str:
+        if not path.endswith(".py"):
+            return self.CODE
+        before, after = self._forms(old, path), self._forms(new, path)
+        if before is None or after is None:
+            return self.CODE
+        if before[0] == after[0]:
+            return self.NONE
+        return self.DOCSTRINGS if before[1] == after[1] else self.CODE
+
+    def _forms(self, commit: str, path: str) -> tuple[str, str] | None:
+        source = self._git.output("show", f"{commit}:{path}")
+        if source is None:
+            return None
+        try:
+            whole = ast.dump(ast.parse(source))
+            tree = ast.parse(source)
+        except (SyntaxError, ValueError):
+            return None
+        for node in ast.walk(tree):
+            if isinstance(node, self.DOCUMENTED) and self._starts_with_docstring(node.body):
+                node.body = node.body[1:]
+        return whole, ast.dump(tree)
+
+    @staticmethod
+    def _starts_with_docstring(body: list[ast.stmt]) -> bool:
+        first = body[0] if body else None
+        return (
+            isinstance(first, ast.Expr)
+            and isinstance(first.value, ast.Constant)
+            and isinstance(first.value.value, str)
+        )
+
+
 class RecordList:
     """The link's records and what each one proves, as the controller keeps it: one
     `<kind> <name> <commit> <text>` line each."""
@@ -230,6 +275,7 @@ class SetCheck:
         self._sources: dict[tuple[str, str], Run] = {}
         self._subtrees: dict[tuple[str, str], str] = {}
         self._changed_since: dict[str, set[str]] = {}
+        self._code = CodeChange(git)
         self._planted_from: dict[tuple[str, str], list[tuple[str, Run]]] = {}
         self.problems: list[str] = []
         self.notes: list[str] = []
@@ -328,15 +374,32 @@ class SetCheck:
             self._changed_since[commit] = set(self._git.changed_between(commit, self._head))
         return self._changed_since[commit]
 
+    def _code_moved(self, commit: str, paths: list[str]) -> tuple[list[str], list[str]]:
+        """The paths whose code changed after the commit, and those whose docstrings alone did."""
+        kinds = {path: self._code.between(commit, self._head, path) for path in paths}
+        code = [path for path, kind in kinds.items() if kind == CodeChange.CODE]
+        docstrings = [path for path, kind in kinds.items() if kind == CodeChange.DOCSTRINGS]
+        return code, docstrings
+
+    def _stale(self, entry: Entry, paths: list[str], how: str) -> None:
+        code, docstrings = self._code_moved(entry.commit, paths)
+        if code:
+            self._say(
+                f"{entry.name}: {_names(code)}, {how}, changed after "
+                f"{entry.commit[:8]}; plant it again at the head"
+            )
+        if docstrings:
+            self.notes.append(
+                f"{entry.name}: {_names(docstrings)}, {how}, changed only in docstrings after "
+                f"{entry.commit[:8]}; if its gate reads them, plant it again at the head"
+            )
+
     def _moved_since(self, entry: Entry, planted: list[str]) -> None:
         """A plant proves its gate against the code it changed, as that code was then."""
         if entry.commit == self._head or not planted:
             return
-        if moved := [path for path in planted if path in self._changed_after(entry.commit)]:
-            self._say(
-                f"{entry.name}: {_names(moved)}, which it planted, changed after "
-                f"{entry.commit[:8]}; plant it again at the head"
-            )
+        moved = [path for path in planted if path in self._changed_after(entry.commit)]
+        self._stale(entry, moved, "which it planted")
 
     def _gate_moved(self, entry: Entry, red: Record, planted: list[str]) -> None:
         if entry.commit == self._head:
@@ -347,11 +410,7 @@ class SetCheck:
             for path in self._changed_after(entry.commit) - set(planted)
             if any(_runs(word, path) for word in named)
         )
-        if moved:
-            self._say(
-                f"{entry.name}: {_names(moved)}, which its command runs, changed after "
-                f"{entry.commit[:8]}; plant it again at the head"
-            )
+        self._stale(entry, moved, "which its command runs")
 
     def _tree_plant(
         self, entry: Entry, diff: Record, red: Record, restored: Record
