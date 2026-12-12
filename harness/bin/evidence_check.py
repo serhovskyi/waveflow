@@ -623,8 +623,9 @@ class SetCheck:
         shown = list(red.last.output)
         if self._records.has(f"{entry.name}-cause"):
             cause = self._read(f"{entry.name}-cause", entry.commit)
-            for run in cause.runs if cause else []:
-                self._cause_time(entry.name, run, red, restored)
+            runs = cause.runs if cause else []
+            for run in runs:
+                self._cause_time(entry.name, run, red, restored, last=run is runs[-1])
                 shown += [line for line in run.output if not _is_frame(line, red.last)]
         hit = f"EXPECT=hit {entry.text} :: "
         if red.last.expect and red.last.expect.startswith(hit):
@@ -635,19 +636,21 @@ class SetCheck:
                     "and no cause record does"
                 )
 
-    def _cause_time(self, name: str, run: Run, red: Record, restored: Record | None) -> None:
+    def _cause_time(
+        self, name: str, run: Run, red: Record, restored: Record | None, *, last: bool
+    ) -> None:
         if run.program in READERS:
             if run.exit != 0:
                 self._say(f"{name}: a cause record has EXIT={run.exit}")
             *how, file = run.argv
             ours = (red.name, f"{red.name}.raw.log")
-            if how[:3] != ["grep", "-anF", "-e"] or len(how) != 4 or Path(file).name not in ours:
+            if not _is_cause_grep(how) or Path(file).name not in ours:
                 self._say(
                     f"{name}: a cause record is not `grep -anF -e <text>` over the red's own file"
                 )
             return
         self._window(f"{name} cause", f"{name}-cause", run)
-        if run.exit == 0:
+        if run.exit == 0 and last:
             self._say(f"{name}: the cause was run again and did not go red")
         before, after = red.last.ended(), run.started()
         if before and after and after < before:
@@ -1048,6 +1051,16 @@ def _outside_hunks(output: list[str]) -> list[str]:
 def _is_frame(line: str, red: Run) -> bool:
     text = re.sub(r"^\d+[:-]", "", line)
     return text.startswith(("EXPECT=", "[evidence-run]")) or text == red.command
+
+
+def _is_cause_grep(how: list[str]) -> bool:
+    texts = how[2:]
+    return (
+        how[:2] == ["grep", "-anF"]
+        and len(texts) >= 2
+        and len(texts) % 2 == 0
+        and all(flag == "-e" for flag in texts[::2])
+    )
 
 
 def _patterns(config: dict, key: str) -> list[re.Pattern]:

@@ -100,13 +100,22 @@ class Link:
         command = f"cd {where or '.'} && {runs}{shown} && exit 1"
         self.record(f"{name}-red.txt", "sh", "-c", command, expect=expect)
 
-    def plant(self, name: str = "t1-plant", *, hidden: bool = False, gate: str = "") -> None:
+    def plant(
+        self,
+        name: str = "t1-plant",
+        *,
+        hidden: bool = False,
+        gate: str = "",
+        cause: tuple[tuple[str, ...], ...] = (),
+    ) -> None:
         saved = self.scratch / "orders.py"
         shutil.copyfile(self.root / SOURCE, saved)
         self.write(SOURCE, "total = 2\n")
         self.record(f"{name}-diff.txt", "git", "status", "--porcelain")
         self.record(f"{name}-diff.txt", "git", "diff", "--", SOURCE)
         self.red(name, hidden=hidden, gate=gate)
+        for command in cause:
+            self.record(f"{name}-cause.txt", *command)
         shutil.copyfile(saved, self.root / SOURCE)
         self.record(f"{name}-restored.txt", "cmp", str(saved), SOURCE)
         self.record(f"{name}-restored.txt", "git", "diff", "--exit-code", "--stat", "--", SOURCE)
@@ -1150,6 +1159,36 @@ def test_a_cause_record_that_reads_another_file_is_a_violation(link):
         1,
         "t1-plant: a cause record is not `grep -anF -e <text>` over the red's own file",
     )
+
+
+def test_a_cause_grep_may_carry_several_texts(link):
+    link.plant(hidden=True)
+    raw = link.records / "t1-plant-red.txt.raw.log"
+    link.record("t1-plant-cause.txt", "grep", "-anF", "-e", RED_TEXT, "-e", "INFO", str(raw))
+
+    _says(link.reds(), 0)
+
+
+def test_a_cause_grep_with_a_text_outside_an_e_is_a_violation(link):
+    link.plant(hidden=True)
+    raw = link.records / "t1-plant-red.txt.raw.log"
+    link.record("t1-plant-cause.txt", "grep", "-anF", "-e", RED_TEXT, "INFO", str(raw))
+
+    assert "is not `grep -anF -e <text>` over the red's own file" in link.reds().stdout
+
+
+def test_a_cause_run_again_may_open_with_a_busy_check(link):
+    rerun = ("sh", "-c", f"echo '{HIDDEN_LINE}' && exit 1")
+    link.plant(hidden=True, cause=(("sh", "-c", "echo FREE"), rerun))
+
+    _says(link.reds(), 0)
+
+
+def test_a_cause_run_again_that_ends_green_is_a_violation(link):
+    rerun = ("sh", "-c", f"echo '{HIDDEN_LINE}' && exit 1")
+    link.plant(hidden=True, cause=(rerun, ("sh", "-c", "echo FREE")))
+
+    _says(link.reds(), 1, "t1-plant: the cause was run again and did not go red")
 
 
 def test_a_cause_that_was_run_again_after_the_restore_is_a_violation(link):
