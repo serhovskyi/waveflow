@@ -80,6 +80,12 @@ argv = ["docker", "compose", "exec", "-T", "api", "pytest", "-q"]
 argv = ["docker", "compose", "exec", "-T", "api", "pytest", "-q"]
 files = "api"
 
+[residue]
+# Paths residue-sweep never searches: dated records that keep the names a deletion removed.
+exclude = ["docs/decisions"]
+# Directories that module names start under: api/shop/orders.py is the module shop.orders.
+python_roots = ["api"]
+
 [lock]
 # Where wave-lock keeps the lock, from the main tree's root. Git must ignore its directory.
 path = ".local/wave.lock"

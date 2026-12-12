@@ -80,6 +80,9 @@ must never run together on this host, settings that turn a warning into a failur
   `environment` are the two commands above, and `checked_programs` the programs that run only
   through a key. With checks, § Suites and § Reply contract name keys, and the commands live in
   the table alone.
+- **Residue sweep:** `residue-sweep` (wave-harness), with `[residue] exclude` (paths of dated
+  records, never searched) and `python_roots` in `.claude/harness.toml`, or `none`. A task that
+  deletes runs it after its commit, as § Suites' notes say.
 - **Plant tool:** `evidence-plant` (wave-harness), which runs each plant in one fixed order and
   writes records that `evidence-check reds` accepts, or `none`: then plants follow the manual
   steps of `wave-run`'s reply contract.
