@@ -93,6 +93,8 @@ must never run together on this host, settings that turn a warning into a failur
   <clean> && tar -x -C <clean>'"`), and the exact form of a test command in a copy: its working
   directory, its import path and a test database address of its own. Say which tests use a shared
   server all the same: a copy for those needs the owner's word. Or `none`: then every copy does.
+  With check keys, name the key whose `argv` holds `{copy}`: a run in a copy that is not a plant
+  goes through it.
 
 ## Reply contract
 

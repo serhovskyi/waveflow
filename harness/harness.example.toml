@@ -80,6 +80,11 @@ argv = ["docker", "compose", "exec", "-T", "api", "pytest", "-q"]
 argv = ["docker", "compose", "exec", "-T", "api", "pytest", "-q"]
 files = "api"
 
+# {copy}: the check runs in a code copy, and `--copy <directory>` names it.
+[evidence.checks.api-pins-copy]
+argv = ["docker", "compose", "exec", "-T", "-w", "{copy}", "-e", "PYTHONPATH={copy}", "api", "pytest", "-q"]
+files = "api"
+
 [residue]
 # Paths residue-sweep never searches: dated records that keep the names a deletion removed.
 exclude = ["docs/decisions"]

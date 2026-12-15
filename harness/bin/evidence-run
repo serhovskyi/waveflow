@@ -9,8 +9,8 @@
 # `EXPECT=miss <regex>` before the EXIT line: whether a planted red failed for its own reason.
 # EVIDENCE_EXPECT_FIXED=1 matches the text as written; the EXPECT line names it escaped.
 # A miss, or an expectation that cannot be read, exits 99; the EXIT line keeps the command's.
-# `evidence-run --check <key> <file> [<file argument>...]` runs a check of harness.toml's
-# `[evidence.checks]` as written (evidence_checked.py). A raw run of a program that
+# `evidence-run --check <key> [--copy <directory>] <file> [<file argument>...]` runs a check of
+# harness.toml's `[evidence.checks]` as written (evidence_checked.py); `--copy` fills its `{copy}`. A raw run of a program that
 # `[evidence] checked_programs` names is refused unless it starts with --raw.
 # `<red>-cause.txt` is the cause record of `<red>-red.txt`: only a `grep -anF -e` of that red, or
 # the red run again, may go into it, and a run again that does not go red is warned about.
@@ -26,7 +26,7 @@ if [ "${1:-}" = --raw ]; then
   shift
 fi
 if [ $# -lt 2 ]; then
-  echo "usage: evidence-run [--raw] <file> <command...> | --check <key> <file> [<file argument>...]" >&2
+  echo "usage: evidence-run [--raw] <file> <command...> | --check <key> [--copy <directory>] <file> [<file argument>...]" >&2
   exit 2
 fi
 if [ -z "$raw_asked" ]; then

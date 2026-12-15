@@ -66,7 +66,8 @@ goes here only when it is about this repo's stack.
   `<planted>` as new directories under `/tmp`. Every test command in a copy runs as `docker
   compose exec -T -w <planted> -e PYTHONPATH=<planted> -e DATABASE_URL=sqlite:///:memory: api
   pytest …`. The container's own `DATABASE_URL` is the shared database. Tests marked `postgres`
-  make databases on that server, so a copy for them needs the owner's word.
+  make databases on that server, so a copy for them needs the owner's word. A run in a copy that
+  is not a plant is `evidence-run --check api-pins-copy --copy <clean> <$R>/<name>.txt [<paths>]`.
 
 ## Reply contract
 

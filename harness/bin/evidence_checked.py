@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Usage: evidence-run --check <key> <file> [<file argument>...]
+"""Usage: evidence-run --check <key> [--copy <directory>] <file> [<file argument>...]
        evidence_checked.py --guard <command...>
        evidence_checked.py --cause <file> <command...>
 
 A check is a command of `[evidence.checks.<key>]` in harness.toml, run as written. Its record
 holds the busy check when the check is a suite or a red, then the environment command, then the
-check, each its own run. `--guard` refuses a raw command that runs a program of `[evidence]
-checked_programs`: those run only through their key, or with `evidence-run --raw`. It exits 3
-on a refusal, because Python itself exits 1 when it cannot start.
+check, each its own run. A check whose argv holds `{copy}` runs in a code copy: `--copy` names
+it, and every `{copy}` becomes that directory. `--guard` refuses a raw command that runs a
+program of `[evidence] checked_programs`: those run only through their key, or with
+`evidence-run --raw`. It exits 3 on a refusal, because Python itself exits 1 when it cannot start.
 `--cause` judges a run into `<red>-cause.txt`, which `evidence-check reds` reads as the cause of
 `<red>-red.txt`: it exits 3 on a refusal and 4 for a run of the red again, which must go red.
 """
@@ -31,6 +32,8 @@ REFUSED = 2
 GUARD_REFUSED = 3
 CAUSE_RUN_AGAIN = 4
 NAME = re.compile(r"[\w.-]+")
+COPY = "{copy}"
+COPY_DIRECTORY = re.compile(r"(?:/[\w.-]+)+")
 PART_SUFFIXES = ("-diff", "-red", "-cause", "-restored", "-env")
 SUITE_PREFIXES = ("base-", "link-", "close-")
 SHELLS = frozenset({"sh", "bash", "dash", "ash", "zsh", "busybox", "env"})
@@ -50,6 +53,10 @@ class Check:
     suite: bool
     busy: bool
 
+    @property
+    def in_copy(self) -> bool:
+        return any(COPY in word for word in self.argv)
+
     @classmethod
     def read(cls, key: str, table: object) -> "Check":
         if not isinstance(table, dict):
@@ -64,12 +71,23 @@ class Check:
             raise Refused(f"[evidence.checks.{key}] suite and busy are true or false")
         return cls(key, tuple(argv), files, suite, busy)
 
-    def command(self, root: Path, arguments: list[str]) -> list[str]:
+    def command(self, root: Path, arguments: list[str], copy: str | None) -> list[str]:
         if arguments and self.files is None:
             raise Refused(f"{self.key} takes no arguments; it runs as written")
         for argument in arguments:
             self._check_argument(root, argument)
-        return [*self.argv, *arguments]
+        return [*self._argv_in(copy), *arguments]
+
+    def _argv_in(self, copy: str | None) -> list[str]:
+        if not self.in_copy:
+            if copy is not None:
+                raise Refused(f"{self.key} has no {COPY} in its argv; it runs in the tree")
+            return list(self.argv)
+        if copy is None:
+            raise Refused(f"{self.key} runs in a code copy: --copy <directory>")
+        if not COPY_DIRECTORY.fullmatch(copy) or ".." in PurePosixPath(copy).parts:
+            raise Refused(f"{copy} is not an absolute directory of plain names, without ..")
+        return [word.replace(COPY, copy) for word in self.argv]
 
     def _check_argument(self, root: Path, argument: str) -> None:
         path = argument.split("::", 1)[0]
@@ -189,6 +207,7 @@ class CheckedRun:
         self._record = record
         self._expect = os.environ.get("EVIDENCE_EXPECT") or None
         self._fixed = os.environ.get("EVIDENCE_EXPECT_FIXED") == "1"
+        self._command: list[str] = []
 
     def refuse_a_dirty_tree(self, config: dict) -> None:
         if self._expect is not None:
@@ -202,6 +221,7 @@ class CheckedRun:
             )
 
     def run(self, command: list[str]) -> int:
+        self._command = command
         steps = [self._table.step("environment")]
         if self._check.busy or self._expect is not None:
             steps.insert(0, self._table.step("busy_check"))
@@ -241,7 +261,7 @@ class CheckedRun:
             return f"base {self._red_name()} {head} {text}"
         if self._check.suite:
             kind = "suite" if status == 0 else "suite-red"
-            return f"{kind} {self._record.name} {head} {shlex.join(self._check.argv)}"
+            return f"{kind} {self._record.name} {head} {shlex.join(self._command)}"
         return "no line; a check that is no suite is read by evidence-check run"
 
     def _head(self) -> str:
@@ -255,10 +275,16 @@ class CheckedRun:
 
 
 def _checked(argv: list[str]) -> int:
-    if len(argv) < 2:
-        print("usage: evidence-run --check <key> <file> [<file argument>...]", file=sys.stderr)
+    key, rest, copy = argv[0] if argv else "", argv[1:], None
+    if rest[:1] == ["--copy"]:
+        copy, rest = (rest[1], rest[2:]) if len(rest) > 1 else ("", [])
+    if not rest:
+        print(
+            "usage: evidence-run --check <key> [--copy <directory>] <file> [<file argument>...]",
+            file=sys.stderr,
+        )
         return REFUSED
-    key, file, arguments = argv[0], Path(argv[1]).resolve(), argv[2:]
+    file, arguments = Path(rest[0]).resolve(), rest[1:]
     root = repo_config.repo_root(os.getcwd())
     if root is None:
         raise Refused("not inside a git work tree")
@@ -267,7 +293,7 @@ def _checked(argv: list[str]) -> int:
     check = table.check(key)
     record = RecordName(file, check, os.environ.get("EVIDENCE_EXPECT") or None)
     record.validate()
-    command = check.command(root, arguments)
+    command = check.command(root, arguments, copy)
     run = CheckedRun(root, table, check, record)
     run.refuse_a_dirty_tree(config)
     return run.run(command)

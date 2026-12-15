@@ -3,6 +3,7 @@ the busy check and the environment in its own record, and a raw run of a checked
 refused."""
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -290,3 +291,94 @@ def test_without_checked_programs_a_raw_run_of_any_program_stands(tmp_path):
     result = repo.run(str(repo.records / "t1-raw.txt"), "tools/pytest", "-q")
 
     assert result.returncode == 0, result.stderr
+
+
+COPY_CONFIG = (
+    CONFIG
+    + """
+[evidence.checks.pins-copy]
+argv = ["tools/in", "{copy}", "tools/pytest", "--rootdir={copy}"]
+files = "api"
+
+[evidence.checks.unit-copy]
+suite = true
+argv = ["tools/in", "{copy}", "tools/pytest", "-q"]
+"""
+)
+
+
+class CopyRepo(Repo):
+    """A repo whose code copy is a plain copy of its tree, and `tools/in <dir>` runs in it."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        super().__init__(tmp_path, COPY_CONFIG)
+        self.write("tools/in", '#!/bin/sh\ncd "$1" || exit 1\nshift\nexec "$@"\n', executable=True)
+        self.head = self.committed()
+        self.copy = tmp_path / "copies" / "clean"
+        shutil.copytree(self.root, self.copy, ignore=shutil.ignore_patterns(".git", ".local"))
+
+    def in_copy(self, key: str, name: str, *arguments: str, copy: str | None = None):
+        where = str(self.copy) if copy is None else copy
+        return self.run("--check", key, "--copy", where, str(self.records / name), *arguments)
+
+
+@pytest.fixture
+def copy_repo(tmp_path) -> CopyRepo:
+    return CopyRepo(tmp_path)
+
+
+def test_a_copy_check_runs_its_row_with_the_copy_filled_in(copy_repo):
+    result = copy_repo.in_copy("pins-copy", "t1-copy-pins.txt", "test_orders.py")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    copy = str(copy_repo.copy)
+    assert copy_repo.record("t1-copy-pins.txt").last.argv == [
+        "tools/in",
+        copy,
+        "tools/pytest",
+        f"--rootdir={copy}",
+        "test_orders.py",
+    ]
+    assert _listed(result).startswith("no line")
+
+
+def test_a_copy_check_reads_the_copy_not_the_tree(copy_repo):
+    (copy_repo.copy / "api/orders.py").write_text("total = 2\n", encoding="utf-8")
+
+    result = copy_repo.in_copy("pins-copy", "t1-copy-pins.txt", "test_orders.py")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert copy_repo.git("status", "--porcelain") == ""
+
+
+def test_a_copy_suite_is_listed_with_the_command_it_ran(copy_repo):
+    result = copy_repo.in_copy("unit-copy", "t1-copy-unit.txt")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    command = f"tools/in {copy_repo.copy} tools/pytest -q"
+    assert _listed(result) == f"suite t1-copy-unit {copy_repo.head} {command}"
+
+
+@pytest.mark.parametrize(
+    ("key", "copy", "reason"),
+    [
+        ("pins", None, "pins has no {copy} in its argv"),
+        ("pins-copy", "copies/clean", "copies/clean is not an absolute directory"),
+        ("pins-copy", "/tmp/copies/../clean", "/tmp/copies/../clean is not an absolute directory"),
+        ("pins-copy", "/", "/ is not an absolute directory"),
+    ],
+)
+def test_a_copy_the_row_cannot_take_is_refused(copy_repo, key, copy, reason):
+    result = copy_repo.in_copy(key, "t1-run.txt", "test_orders.py", copy=copy)
+
+    assert result.returncode == 2
+    assert reason in result.stderr
+    assert not (copy_repo.records / "t1-run.txt").exists()
+
+
+def test_a_copy_check_without_its_copy_is_refused(copy_repo):
+    result = copy_repo.check("pins-copy", "t1-run.txt", "test_orders.py")
+
+    assert result.returncode == 2
+    assert "pins-copy runs in a code copy: --copy <directory>" in result.stderr
+    assert not (copy_repo.records / "t1-run.txt").exists()
