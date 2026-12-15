@@ -18,10 +18,23 @@ DROPPED = re.compile(
     r"^\[evidence-run\] dropped (\d+) of (\d+) output lines as runner noise; full output: "
 )
 FILTER_FAILED = f"{MARK}the filter failed; the output above is whole"
+READERS = frozenset({"grep", "cat", "sed", "head", "tail"})
 
 
 def plain(text: str) -> str:
     return ANSI_ESCAPE.sub("", text)
+
+
+def is_cause_grep(argv: list[str], red: str) -> bool:
+    *how, file = argv or [""]
+    texts = how[2:]
+    return (
+        how[:2] == ["grep", "-anF"]
+        and len(texts) >= 2
+        and len(texts) % 2 == 0
+        and all(flag == "-e" for flag in texts[::2])
+        and Path(file).name in (red, f"{red}.raw.log")
+    )
 
 
 class CannotCheck(Exception):

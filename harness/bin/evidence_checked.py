@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Usage: evidence-run --check <key> <file> [<file argument>...]
        evidence_checked.py --guard <command...>
+       evidence_checked.py --cause <file> <command...>
 
 A check is a command of `[evidence.checks.<key>]` in harness.toml, run as written. Its record
 holds the busy check when the check is a suite or a red, then the environment command, then the
 check, each its own run. `--guard` refuses a raw command that runs a program of `[evidence]
 checked_programs`: those run only through their key, or with `evidence-run --raw`. It exits 3
 on a refusal, because Python itself exits 1 when it cannot start.
+`--cause` judges a run into `<red>-cause.txt`, which `evidence-check reds` reads as the cause of
+`<red>-red.txt`: it exits 3 on a refusal and 4 for a run of the red again, which must go red.
 """
 
 import os
@@ -21,10 +24,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 import repo_config
 from evidence_expect import literal
 from evidence_key import TreeKey, key_paths
+from evidence_record import READERS, is_cause_grep
 
 BIN = Path(__file__).resolve().parent
 REFUSED = 2
 GUARD_REFUSED = 3
+CAUSE_RUN_AGAIN = 4
 NAME = re.compile(r"[\w.-]+")
 PART_SUFFIXES = ("-diff", "-red", "-cause", "-restored", "-env")
 SUITE_PREFIXES = ("base-", "link-", "close-")
@@ -153,6 +158,29 @@ class RecordName:
             )
 
 
+class CauseRecord:
+    SUFFIX = "-cause.txt"
+
+    def __init__(self, file: Path, argv: list[str]) -> None:
+        self._file = file
+        self._argv = argv
+        self._red = file.with_name(file.name.removesuffix(self.SUFFIX) + "-red.txt")
+
+    def refusal(self) -> str | None:
+        name, red = self._file.name, self._red.name
+        if not self._red.exists():
+            return f"{name} is the cause record of {red}, which does not exist"
+        if self.runs_the_red_again() or is_cause_grep(self._argv, red):
+            return None
+        return (
+            f"{name} is the cause record of {red}: `grep -anF -e <text> {red}` (or its raw log), "
+            "or the red run again; another record takes another name"
+        )
+
+    def runs_the_red_again(self) -> bool:
+        return Path(self._argv[0]).name not in READERS
+
+
 class CheckedRun:
     def __init__(self, root: Path, table: CheckTable, check: Check, record: RecordName) -> None:
         self._root = root
@@ -253,9 +281,19 @@ def _guard(argv: list[str]) -> int:
     return 0
 
 
+def _cause(argv: list[str]) -> int:
+    cause = CauseRecord(Path(argv[0]), argv[1:])
+    if refusal := cause.refusal():
+        print(f"evidence-run: {refusal}", file=sys.stderr)
+        return GUARD_REFUSED
+    return CAUSE_RUN_AGAIN if cause.runs_the_red_again() else 0
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--guard"]:
         return _guard(argv[1:])
+    if argv[:1] == ["--cause"]:
+        return _cause(argv[1:])
     try:
         return _checked(argv)
     except Refused as refused:

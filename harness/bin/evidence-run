@@ -12,6 +12,8 @@
 # `evidence-run --check <key> <file> [<file argument>...]` runs a check of harness.toml's
 # `[evidence.checks]` as written (evidence_checked.py). A raw run of a program that
 # `[evidence] checked_programs` names is refused unless it starts with --raw.
+# `<red>-cause.txt` is the cause record of `<red>-red.txt`: only a `grep -anF -e` of that red, or
+# the red run again, may go into it, and a run again that does not go red is warned about.
 EXPECT_MISSED=99
 here=$(dirname "$(readlink -f "$0")")
 if [ "${1:-}" = --check ]; then
@@ -30,6 +32,14 @@ fi
 if [ -z "$raw_asked" ]; then
   python3 "$here/evidence_checked.py" --guard "${@:2}"
   [ $? -eq 3 ] && exit 2
+fi
+cause_run_again=
+if [[ $1 == *-cause.txt ]]; then
+  python3 "$here/evidence_checked.py" --cause "$@"
+  case $? in
+    3) exit 2 ;;
+    4) cause_run_again=1 ;;
+  esac
 fi
 case ${EVIDENCE_EXPECT_FIXED:-} in
   "" | 1) ;;
@@ -78,6 +88,9 @@ if [ -n "${EVIDENCE_EXPECT:-}" ]; then
   tail+=$'\n'$verdict
 fi
 printf '%s\nEXIT=%s\n' "$tail" "$status" | tee -a "$raw" >> "$file"
+if [ -n "$cause_run_again" ] && [ "$status" -eq 0 ]; then
+  echo "evidence-run: ${file##*/} runs the red again and this run did not go red; evidence-check reds refuses a cause whose last run is green" >&2
+fi
 if [ -n "$verdict" ] && [[ $verdict != "EXPECT=hit "* ]]; then
   echo "[evidence-run] the red text did not match, so this record claims nothing: ${verdict%% :: *}" >&2
   exit "$EXPECT_MISSED"

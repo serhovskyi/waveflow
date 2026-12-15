@@ -878,3 +878,65 @@ def test_each_run_in_one_file_has_its_own_dates(tmp_path):
     lines = evidence.read_text(encoding="utf-8").splitlines()
     first, second = (m for line in lines if (m := RAN.match(line)))
     assert _utc(first["end"]) <= _utc(second["start"])
+
+
+# A `<red>-cause.txt` record is read as the cause of `<red>-red.txt`.
+
+
+def _record(directory: Path, name: str, *argv: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(EVIDENCE_RUN), name, *argv],
+        cwd=directory,
+        capture_output=True,
+        text=True,
+        timeout=SUBPROCESS_HANG_BUDGET_SECONDS,
+        env=_env_with(None, expect="assert 1 == 2") if name.endswith("-red.txt") else None,
+        check=False,
+    )
+
+
+@pytest.fixture
+def red_dir(tmp_path) -> Path:
+    _record(tmp_path, "t1-red.txt", "sh", "-c", "echo 'assert 1 == 2'; exit 1")
+    return tmp_path
+
+
+def test_a_cause_that_reads_its_red_otherwise_than_by_a_grep_is_refused_unwritten(red_dir):
+    result = _record(red_dir, "t1-cause.txt", "cat", "t1-red.txt")
+
+    assert result.returncode == 2, result.stderr
+    assert "t1-cause.txt" in result.stderr
+    assert not (red_dir / "t1-cause.txt").exists()
+
+
+def test_a_cause_of_a_red_that_was_not_recorded_is_refused_unwritten(tmp_path):
+    result = _record(tmp_path, "t1-cause.txt", "grep", "-anF", "-e", "1 == 2", "t1-red.txt")
+
+    assert result.returncode == 2, result.stderr
+    assert "t1-red.txt" in result.stderr
+    assert not (tmp_path / "t1-cause.txt").exists()
+
+
+@pytest.mark.parametrize("read", ["t1-red.txt", "t1-red.txt.raw.log"])
+def test_a_cause_grep_over_its_red_is_written_without_a_word(red_dir, read):
+    result = _record(red_dir, "t1-cause.txt", "grep", "-anF", "-e", "1 == 2", read)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert (red_dir / "t1-cause.txt").exists()
+
+
+def test_a_cause_run_again_that_ends_green_is_written_with_a_warning(red_dir):
+    result = _record(red_dir, "t1-cause.txt", "sh", "-c", "echo FREE")
+
+    assert result.returncode == 0
+    assert "t1-cause.txt" in result.stderr
+    assert "did not go red" in result.stderr
+    assert (red_dir / "t1-cause.txt").exists()
+
+
+def test_a_cause_run_again_that_goes_red_is_written_without_a_word(red_dir):
+    result = _record(red_dir, "t1-cause.txt", "sh", "-c", "echo 'assert 1 == 2'; exit 1")
+
+    assert result.returncode == 1
+    assert result.stderr == ""

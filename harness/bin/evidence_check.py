@@ -20,12 +20,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 import repo_config
 from evidence_record import (
+    READERS,
     CannotCheck,
     Record,
     Run,
     Tree,
     contains,
     decoded,
+    is_cause_grep,
     plain,
     porcelain_paths,
     read_bytes,
@@ -41,7 +43,6 @@ SURVIVORS = frozenset({"Survived", "NoCoverage"})
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 CONTROL = re.compile(r"control:([1-9]\d*)")
 SUITE_RECORD = re.compile(r"^(?:base|link|close)-")
-READERS = frozenset({"grep", "cat", "sed", "head", "tail"})
 COPY_MADE = re.compile(r"git archive .*\bmkdir ", re.DOTALL)
 DIFF_FLAGS = re.compile(r"-[ruN]+")
 CONTAINER_EXEC = frozenset({"docker", "docker-compose", "podman", "kubectl"})
@@ -702,9 +703,7 @@ class SetCheck:
         if run.program in READERS:
             if run.exit != 0:
                 self._say(f"{name}: a cause record has EXIT={run.exit}")
-            *how, file = run.argv
-            ours = (red.name, f"{red.name}.raw.log")
-            if not _is_cause_grep(how) or Path(file).name not in ours:
+            if not is_cause_grep(run.argv, red.name):
                 self._say(
                     f"{name}: a cause record is not `grep -anF -e <text>` over the red's own file"
                 )
@@ -1111,16 +1110,6 @@ def _outside_hunks(output: list[str]) -> list[str]:
 def _is_frame(line: str, red: Run) -> bool:
     text = re.sub(r"^\d+[:-]", "", line)
     return text.startswith(("EXPECT=", "[evidence-run]")) or text == red.command
-
-
-def _is_cause_grep(how: list[str]) -> bool:
-    texts = how[2:]
-    return (
-        how[:2] == ["grep", "-anF"]
-        and len(texts) >= 2
-        and len(texts) % 2 == 0
-        and all(flag == "-e" for flag in texts[::2])
-    )
 
 
 def _patterns(config: dict, key: str) -> list[re.Pattern]:

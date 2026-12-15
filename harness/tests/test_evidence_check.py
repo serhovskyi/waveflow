@@ -86,6 +86,13 @@ class Link:
             check=False,
         ).returncode
 
+    def renamed(self, name: str, *command: str) -> None:
+        """A record that evidence-run would refuse under its name, as a hand-made file is."""
+        self.record("made-by-hand.txt", *command)
+        for suffix in ("", ".raw.log"):
+            made = self.records / f"made-by-hand.txt{suffix}"
+            made.rename(self.records / f"{name}{suffix}")
+
     def red(
         self,
         name: str,
@@ -1229,7 +1236,7 @@ def test_a_cause_record_that_reads_another_file_is_a_violation(link):
     link.plant(hidden=True)
     other = link.scratch / "other.txt"
     other.write_text(f"{HIDDEN_LINE}\n", encoding="utf-8")
-    link.record("t1-plant-cause.txt", "grep", "-anF", "-e", RED_TEXT, str(other))
+    link.renamed("t1-plant-cause.txt", "grep", "-anF", "-e", RED_TEXT, str(other))
 
     _says(
         link.reds(),
@@ -1249,7 +1256,7 @@ def test_a_cause_grep_may_carry_several_texts(link):
 def test_a_cause_grep_with_a_text_outside_an_e_is_a_violation(link):
     link.plant(hidden=True)
     raw = link.records / "t1-plant-red.txt.raw.log"
-    link.record("t1-plant-cause.txt", "grep", "-anF", "-e", RED_TEXT, "INFO", str(raw))
+    link.renamed("t1-plant-cause.txt", "grep", "-anF", "-e", RED_TEXT, "INFO", str(raw))
 
     assert "is not `grep -anF -e <text>` over the red's own file" in link.reds().stdout
 
