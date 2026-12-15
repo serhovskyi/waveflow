@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 
 from evidence_check import Git
 from evidence_expect import literal
-from evidence_record import CannotCheck, Record, porcelain_paths
+from evidence_record import CannotCheck, Record, plain, porcelain_paths
 
 PLANTED, NO_CLAIM, NOT_RUN = 0, 1, 2
 BIN = Path(__file__).resolve().parent
@@ -290,7 +290,7 @@ class Plant:
         if exit_code == 0 or not (red.expect or "").startswith(hit):
             return f"it did not go red for its reason: EXIT={red.exit}, {red.expect}"
         line = (red.expect or "").removeprefix(hit)
-        if not any(line in shown for shown in red.output):
+        if not any(line in plain(shown) for shown in red.output):
             raw = f"{self._file('red')}.raw.log"
             if self._record("cause", ["grep", "-anF", "-e", line, raw]) != 0:
                 return "its matched line is not in its raw log, so no cause record shows it"

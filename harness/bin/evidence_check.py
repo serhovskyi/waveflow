@@ -26,6 +26,7 @@ from evidence_record import (
     Tree,
     contains,
     decoded,
+    plain,
     porcelain_paths,
     read_bytes,
 )
@@ -689,7 +690,7 @@ class SetCheck:
         hit = f"EXPECT=hit {entry.text} :: "
         if red.last.expect and red.last.expect.startswith(hit):
             line = red.last.expect.removeprefix(hit)
-            if not any(line in text for text in shown):
+            if not any(line in plain(text) for text in shown):
                 self._say(
                     f"{entry.name}: its red record does not show the matched line, "
                     "and no cause record does"

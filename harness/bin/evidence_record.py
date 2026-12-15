@@ -20,6 +20,10 @@ DROPPED = re.compile(
 FILTER_FAILED = f"{MARK}the filter failed; the output above is whole"
 
 
+def plain(text: str) -> str:
+    return ANSI_ESCAPE.sub("", text)
+
+
 class CannotCheck(Exception):
     """The check could not run. It says nothing about the records."""
 
@@ -231,6 +235,6 @@ def _is_written_from(output: list[str], raw: list[str]) -> bool:
         return output == raw
     kept = output[:-1]
     dropped, total = map(int, note.groups())
-    remaining = iter([ANSI_ESCAPE.sub("", line) for line in raw])
+    remaining = iter([plain(line) for line in raw])
     in_order = all(line in remaining for line in kept)
     return in_order and total == len(raw) and dropped == total - len(kept)

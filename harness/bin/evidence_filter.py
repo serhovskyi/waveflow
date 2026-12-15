@@ -7,8 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 import repo_config
+from evidence_record import plain
 
-ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 LINE = re.compile(r"[^\n]*\n|[^\n]+$")
 
 
@@ -137,7 +137,7 @@ class RunnerOutput:
     PASSES = (AlembicPreamble(), VitestDumps(), PytestTracebacks())
 
     def __init__(self, text: str) -> None:
-        self._lines = LINE.findall(ANSI_ESCAPE.sub("", text))
+        self._lines = LINE.findall(plain(text))
 
     def total(self) -> int:
         return len(self._lines)

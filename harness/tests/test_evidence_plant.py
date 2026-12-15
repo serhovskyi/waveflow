@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from harness_support import BIN, SUBPROCESS_HANG_BUDGET_SECONDS
-from test_evidence_check import HIDDEN_LINE, RED_TEXT, SOURCE, Link, _says
+from test_evidence_check import COLOURED_LINE, HIDDEN_LINE, RED_TEXT, SOURCE, Link, _says
 
 PLANTED = "total = 2\n"
 CLEAN = "total = 1\n"
@@ -142,6 +142,16 @@ def test_a_red_whose_line_shows_gets_no_cause_record(link):
 
     assert result.returncode == 0, result.stdout
     assert not (link.records / "t1-plant-cause.txt").exists()
+
+
+def test_a_red_line_coloured_inside_gets_no_cause_record(link):
+    coloured = f"grep -q 'total = 2' {SOURCE} && printf '{COLOURED_LINE}\\n' && exit 1"
+    result = in_tree(link, red=coloured)
+
+    assert result.returncode == 0, result.stdout
+    assert not (link.records / "t1-plant-cause.txt").exists()
+    listed(link, result)
+    _says(link.reds(), 0, "OK")
 
 
 def test_a_red_for_another_reason_is_restored_and_claims_nothing(link):

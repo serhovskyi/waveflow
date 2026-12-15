@@ -8,7 +8,8 @@ import re
 import sys
 from pathlib import Path
 
-ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+from evidence_record import plain
+
 SPECIAL = re.compile(r"([\\.^$*+?{}\[\]()|])")
 ASSERTION_LEAD = re.compile(r"^(E\s+)(?:AssertionError: )?(assert )")
 
@@ -34,7 +35,7 @@ def verdict(raw: Path, offset: int, expected: str) -> str:
     with raw.open("rb") as log:
         log.seek(offset)
         output = log.read().decode("utf-8", errors="replace")
-    for line in ANSI_ESCAPE.sub("", output).splitlines():
+    for line in plain(output).splitlines():
         if any(pattern.search(form) for form in forms(line)):
             return f"EXPECT=hit {expected} :: {line.rstrip()}"
     return f"EXPECT=miss {expected}"

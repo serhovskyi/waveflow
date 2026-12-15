@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 
-from evidence_filter import ANSI_ESCAPE
+from evidence_record import plain
 
 
 class SummaryLine:
@@ -19,7 +19,7 @@ class SummaryLine:
 
     @classmethod
     def of(cls, raw: str) -> str | None:
-        line = ANSI_ESCAPE.sub("", raw).rstrip()
+        line = plain(raw).rstrip()
         return line if any(pattern.match(line) for pattern in cls.PATTERNS) else None
 
 

@@ -19,6 +19,7 @@ IDENTITY = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
 SOURCE = "api/orders.py"
 RED_TEXT = "assert 1 == 2"
 HIDDEN_LINE = f"INFO  [alembic.runtime.migration] Context impl {RED_TEXT}"
+COLOURED_LINE = r"assert \033[31m1\033[39m == 2"
 PARTS = ("diff", "red", "restored")
 SUITE = ("sh", "-c", "echo '3 passed'")
 SUITE_COMMAND = "sh -c \"echo '3 passed'\""
@@ -93,9 +94,12 @@ class Link:
         where: str = "",
         text: str = RED_TEXT,
         hidden: bool = False,
+        coloured: bool = False,
         gate: str = "",
     ) -> None:
         shown = f": pytest && echo '{HIDDEN_LINE}'" if hidden else f"echo '{text}'"
+        if coloured:
+            shown = f"printf '{COLOURED_LINE}\\n'"
         runs = f": {gate} && " if gate else ""
         command = f"cd {where or '.'} && {runs}{shown} && exit 1"
         self.record(f"{name}-red.txt", "sh", "-c", command, expect=expect)
@@ -105,6 +109,7 @@ class Link:
         name: str = "t1-plant",
         *,
         hidden: bool = False,
+        coloured: bool = False,
         gate: str = "",
         cause: tuple[tuple[str, ...], ...] = (),
     ) -> None:
@@ -113,7 +118,7 @@ class Link:
         self.write(SOURCE, "total = 2\n")
         self.record(f"{name}-diff.txt", "git", "status", "--porcelain")
         self.record(f"{name}-diff.txt", "git", "diff", "--", SOURCE)
-        self.red(name, hidden=hidden, gate=gate)
+        self.red(name, hidden=hidden, coloured=coloured, gate=gate)
         for command in cause:
             self.record(f"{name}-cause.txt", *command)
         shutil.copyfile(saved, self.root / SOURCE)
@@ -1190,6 +1195,13 @@ def test_a_cause_line_that_the_red_record_lacks_needs_a_cause_record(link):
     raw = link.records / "t1-plant-red.txt.raw.log"
     link.record("t1-plant-cause.txt", "grep", "-anF", "-e", RED_TEXT, str(raw))
 
+    _says(link.reds(), 0)
+
+
+def test_a_red_line_coloured_inside_shows_its_matched_line(link):
+    link.plant(coloured=True)
+
+    assert "\x1b[31m" in (link.records / "t1-plant-red.txt").read_text(encoding="utf-8")
     _says(link.reds(), 0)
 
 
