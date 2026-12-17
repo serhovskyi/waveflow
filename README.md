@@ -179,7 +179,7 @@ Four zero-token scripts do the counting, so prose and reality cannot drift:
 ```bash
 WP=~/.claude/skills/wave-prep
 "$WP/scripts/plan-extract" docs/superpowers/plans/<wave>-<link>.md      # task table, files, forecast
-"$WP/scripts/plan-probe"   docs/superpowers/plans/<wave>-{a,b,c}.md --quiet  # MOVED / DEAD / MISSING / COLLISION / TAIL
+"$WP/scripts/plan-probe"   docs/superpowers/plans/<wave>-{a,b,c}.md --quiet  # MOVED / DEAD / MISSING / COLLISION / TAIL / NEGATED
 "$WP/scripts/profile-probe" --quiet                                       # the repo profile vs. the tree
 "$WP/scripts/gate-rows"    docs/superpowers/plans/<wave>-WAVE.md --plan <link>=<plan> … --task <link>/T2  # one task's gate rows; one --plan per link of the wave
 ```
@@ -187,7 +187,8 @@ WP=~/.claude/skills/wave-prep
 `plan-probe` catches the failure mode these skills were built around: a plan goes stale the
 moment a neighbouring link lands — one link's move once killed six addresses cited by a plan two
 waves away. It also names the sections below the last task (`TAIL`): that task's brief is cut
-to the end of the file, so its implementer would get them too.
+to the end of the file, so its implementer would get them too. And it names every `! grep` /
+`! git grep` (`NEGATED`): the `!` turns a typo'd path or a bad revision into a pass.
 
 **Triggers:** "prepare the wave", "run link b2", "close this link", "hand over the next link"
 

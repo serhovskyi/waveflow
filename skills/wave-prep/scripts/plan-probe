@@ -38,6 +38,7 @@ EXT = r"ts|tsx|vue|js|mjs|cjs|py|json|md|yml|yaml|toml|cfg|sh|sql|html|css"
 CITATION = re.compile(rf"([\w./@{{}},*-]+\.(?:{EXT})):(\d+)(?:-(\d+))?")
 PATH_SHAPE = re.compile(rf"^[@\w][\w.@/{{}},*-]*(?:\.(?:{EXT})|/[\w.@{{}},*-]+)$")
 MUST_EXIST = {"Modify", "Delete", "Edit", "Update", "Read"}
+NEGATED_GREP = re.compile(r"(?:^|[\s;&|(`])!\s+(?:git\s+)?grep\b")
 JSONC_NOISE = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/|,(?=\s*[}\]])', re.S)
 
 
@@ -325,11 +326,25 @@ def tail_sections(lines):
     return tail
 
 
+def negated_greps(lines):
+    for i, line in enumerate(lines, 1):
+        if NEGATED_GREP.search(line):
+            yield i, line.strip()
+
+
 def probe(plan, tree, created):
     lines = Path(plan).read_text(encoding="utf-8").splitlines()
     findings = [
         ("TAIL", f"{plan}:{line_no} → `{text}` — follows the last task, so its brief takes it")
         for line_no, text in tail_sections(lines)
+    ]
+    findings += [
+        (
+            "NEGATED",
+            f"{plan}:{line_no} → `{text[:80]}` — `!` passes grep's exit 2 and git grep's 128 too; "
+            "use absence-check, or end the command with `; test $? -eq 1`",
+        )
+        for line_no, text in negated_greps(lines)
     ]
 
     for verb, pattern, raw, entry_line in file_entries(lines, tree.aliases):
@@ -421,7 +436,7 @@ def main():
     ).stdout.strip()
     tree = Tree(top)
     created = set()
-    hard_kinds = {"MISSING", "COLLISION", "DEAD", "MOVED", "CITE", "TAIL"}
+    hard_kinds = {"MISSING", "COLLISION", "DEAD", "MOVED", "CITE", "TAIL", "NEGATED"}
     hard = 0
     for plan in args:
         findings, ok, total = probe(plan, tree, created)
@@ -454,6 +469,8 @@ def main():
         "UNPARSED means a\n"
         "Files: entry named something path-shaped that this net could not check — "
         "nobody verified it.\n"
+        "NEGATED means a step proves absence with `! grep`, which a typo or a bad revision "
+        "also satisfies.\n"
         "Read, then decide."
     )
     sys.exit(1 if hard else 0)

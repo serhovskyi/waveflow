@@ -112,6 +112,7 @@ Read the grades — they mean different things:
 | `MISSING` | a `Modify:`/`Delete:` target is absent | usually real; sometimes an earlier task moves it in prose instead of declaring `Create:` |
 | `COLLISION` | a `Create:` target already exists | the link may have partly run already |
 | `TAIL` | a section stands below the last task | the last task's brief is cut to the end of the file and takes it: link-level sections (verification, review record) go above Task 1 |
+| `NEGATED` | a step proves absence with `! grep` / `! git grep` | `!` also passes a bad pattern, path or revision: rewrite with `absence-check`, or end the command with `; test $? -eq 1` |
 | `NEW?` | absent, but its directory is live | normally a file the plan creates — informational |
 
 Exit 1 means *something needs a look*, not *the plan is broken*.

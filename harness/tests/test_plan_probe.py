@@ -111,3 +111,37 @@ def test_a_plan_without_task_headings_has_no_tail(repo):
     result = _probe(repo, _plan(repo, "# Plan\n\n## Link verification\n"))
 
     assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "```bash\n! grep -rq 'old_name' src/\n```\n",
+        "Run `! git grep -n old_name -- src`.\n",
+        "```bash\ncd web && ! grep -q x a.ts\n```\n",
+    ],
+    ids=["fenced-grep", "inline-git-grep", "after-and"],
+)
+def test_a_negated_grep_is_named_with_the_forms_that_replace_it(repo, step):
+    result = _probe(repo, _plan(repo, step))
+
+    assert result.returncode == 1, result.stdout
+    assert "NEGATED   plan.md:" in result.stdout
+    assert "absence-check" in result.stdout
+    assert "test $? -eq 1" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "```bash\ngit grep -n old_name -- src; test $? -eq 1\n```\n",
+        "```bash\ngrep -v '^#' a.ts\n```\n",
+        "```bash\n! test -f a.ts\n```\n",
+    ],
+    ids=["exit-one", "inverted-match", "negated-test"],
+)
+def test_an_absence_proved_by_exit_one_is_not_named(repo, step):
+    result = _probe(repo, _plan(repo, step))
+
+    assert result.returncode == 0, result.stdout
+    assert "NEGATED" not in result.stdout.split("Evidence, not a verdict")[0]
